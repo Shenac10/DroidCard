@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getProfileByUid,
   getProfileByUsername,
@@ -16,14 +16,17 @@ const labels:Record<K,string>={score:"Score",accuracy:"Accuracy",combo:"Max comb
 const initial:Record<K,string>={score:"",accuracy:"",combo:"",pp:"",count300:"",count100:"",count50:"",miss:""};
 
 export default function App(){
+ const [language,setLanguage]=useState<"es"|"en">("es");
+ const previewCanvasRef=useRef<HTMLCanvasElement|null>(null);
+ const drawVersionsRef=useRef(new WeakMap<HTMLCanvasElement,number>());
  const [bgImage,setBgImage]=useState("");
  const [bgName,setBgName]=useState("");
  const [pfpImage,setPfpImage]=useState("");
  const [pfpName,setPfpName]=useState("");
  const [player,setPlayer]=useState(""),[map,setMap]=useState(""),[diff,setDiff]=useState(""),[mapper,setMapper]=useState("");
  const [artist,setArtist]=useState("");
- const [rank,setRank]=useState(""),[mods,setMods]=useState(""),[modsKnown,setModsKnown]=useState(true),[country,setCountry]=useState("Colombia"),[national,setNational]=useState("#2"),[global,setGlobal]=useState("#392"),[playerPp,setPlayerPp]=useState("");
- const [mapStatus,setMapStatus]=useState("Ranked");
+ const [rank,setRank]=useState(""),[mods,setMods]=useState(""),[modsKnown,setModsKnown]=useState(true),[country,setCountry]=useState(""),[national,setNational]=useState(""),[global,setGlobal]=useState(""),[playerPp,setPlayerPp]=useState("");
+ const [mapStatus,setMapStatus]=useState("");
  const [csSpeed,setCsSpeed]=useState<number>(1.5);
  const [diffList,setDiffList]=useState<{id:string;name:string;color:string}[]>([]);
  const [selectedDiffId,setSelectedDiffId]=useState<string>("");
@@ -34,11 +37,13 @@ export default function App(){
  const updateDiffColor=(id:string,color:string)=>setDiffList(prev=>prev.map(item=>item.id===id?{...item,color}:item));
  const [newDiffName,setNewDiffName]=useState("");
  const [newDiffColor,setNewDiffColor]=useState("#6ce5b1");
- const countries=["Colombia","México","Argentina","Chile","Perú","España","Estados Unidos","Brasil","Japón","Corea del Sur","Canadá","Reino Unido"];
+ const countryCodes="AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW".split(" ");
+ const countryNames=new Intl.DisplayNames([language==="es"?"es":"en"],{type:"region"});
+ const countryLabel=(code:string)=>countryNames.of(code)||code;
  const statusOptions=["Ranked","Loved","Approved","Qualified","Pending","Graveyard"];
- const modOptions=["EZ","NF","HT","HR","SD","DT","NC","HD","FL","RX","AP","PF","CS"];
+ const modOptions=["EZ","NF","HT","HR","SD","DT","NC","HD","FL","RX","AP","PF","AT","TC","RE","PR","V2","CS"];
  const normalizedModText=mods.toUpperCase();
- const tokenMatches=normalizedModText.match(/[A-Z]{2,4}/g)||[];
+ const tokenMatches=normalizedModText.match(/[A-Z]{1,3}[0-9]?/g)||[];
  const activeMods:string[]=Array.from(new Set(tokenMatches));
  const hasHd=activeMods.includes("HD");
  const baseRank=rank.trim().toUpperCase().replace(/^(SH|XH)$/,m=>m[0]);
@@ -73,6 +78,51 @@ export default function App(){
 
  const clampPct=(val:number,max:number)=>Math.max(12,Math.min(100,Math.round((val/max)*100)));
  const [statScale,setStatScale]=useState<Record<K,number>>({score:100,accuracy:100,combo:100,pp:100,count300:100,count100:100,count50:100,miss:100});
+ type BottomTextKey="mods"|"pp"|"count300"|"count100"|"count50"|"miss";
+ type TextOffset={x:number;y:number;align:"left"|"center"|"right"};
+ type TextPosition={label:TextOffset;value:TextOffset};
+ const defaultBottomPosition:TextPosition={
+  label:{x:0,y:0,align:"left"},
+  value:{x:0,y:0,align:"right"}
+ };
+ const [bottomTextPosition,setBottomTextPosition]=useState<Record<BottomTextKey,TextPosition>>({
+  mods:{label:{...defaultBottomPosition.label},value:{...defaultBottomPosition.value}},
+  pp:{label:{...defaultBottomPosition.label},value:{...defaultBottomPosition.value}},
+  count300:{label:{...defaultBottomPosition.label},value:{...defaultBottomPosition.value}},
+  count100:{label:{...defaultBottomPosition.label},value:{...defaultBottomPosition.value}},
+  count50:{label:{...defaultBottomPosition.label},value:{...defaultBottomPosition.value}},
+  miss:{label:{...defaultBottomPosition.label},value:{...defaultBottomPosition.value}}
+ });
+ const updateBottomText=(key:BottomTextKey,target:"label"|"value",patch:Partial<TextOffset>)=>{
+  setBottomTextPosition(prev=>({...prev,[key]:{...prev[key],[target]:{...prev[key][target],...patch}}}));
+ };
+ const moveBottomText=(key:BottomTextKey,target:"label"|"value",dx:number,dy:number)=>{
+  setBottomTextPosition(prev=>{
+   const current=prev[key][target];
+   return {...prev,[key]:{...prev[key],[target]:{...current,x:current.x+dx,y:current.y+dy}}};
+  });
+ };
+ const resetBottomText=(key:BottomTextKey,target:"label"|"value")=>{
+  setBottomTextPosition(prev=>({...prev,[key]:{...prev[key],[target]:{...defaultBottomPosition[target]}}}));
+ };
+ type CenterTextKey="score"|"combo"|"accuracy";
+ const [centerTextPosition,setCenterTextPosition]=useState<Record<CenterTextKey,TextPosition>>({
+  score:{label:{...defaultBottomPosition.label},value:{...defaultBottomPosition.value}},
+  combo:{label:{...defaultBottomPosition.label},value:{...defaultBottomPosition.value}},
+  accuracy:{label:{...defaultBottomPosition.label},value:{...defaultBottomPosition.value}}
+ });
+ const updateCenterText=(key:CenterTextKey,target:"label"|"value",patch:Partial<TextOffset>)=>{
+  setCenterTextPosition(prev=>({...prev,[key]:{...prev[key],[target]:{...prev[key][target],...patch}}}));
+ };
+ const moveCenterText=(key:CenterTextKey,target:"label"|"value",dx:number,dy:number)=>{
+  setCenterTextPosition(prev=>{
+   const current=prev[key][target];
+   return {...prev,[key]:{...prev[key],[target]:{...current,x:current.x+dx,y:current.y+dy}}};
+  });
+ };
+ const resetCenterText=(key:CenterTextKey,target:"label"|"value")=>{
+  setCenterTextPosition(prev=>({...prev,[key]:{...prev[key],[target]:{...defaultBottomPosition[target]}}}));
+ };
  const [length,setLength]=useState(""),[bpm,setBpm]=useState(""),[objects,setObjects]=useState(""),[stars,setStars]=useState(""),[date,setDate]=useState("");
   const adjustedBpm=hasCs?bpm.replace(/\d+(?:\.\d+)?/g,n=>String(Math.round(Number(n)*csSpeed*100)/100)):bpm;
  const originalSeconds=parseLenSec(length);
@@ -80,12 +130,12 @@ export default function App(){
  const adjustedLength=length&&originalSeconds>0?`${Math.floor(adjustedSeconds/60)}:${String(adjustedSeconds%60).padStart(2,"0")}`:length;
 
 const mapMetrics=[
-  {label:"Duración",exportLabel:"LENGTH",value:adjustedLength,pct:clampPct(parseLenSec(adjustedLength),300)},
+  {label:language==="es"?"Duración":"Length",exportLabel:"LENGTH",value:adjustedLength,pct:clampPct(parseLenSec(adjustedLength),300)},
   {label:"BPM",exportLabel:"BPM",value:adjustedBpm,pct:clampPct(parseNum(adjustedBpm),260)},
   {label:"Objetos",exportLabel:"OBJECTS",value:objects,pct:clampPct(parseNum(objects),2500)},
   {label:"Dificultad",exportLabel:"STAR RATING",value:`${stars}★`,exportValue:stars,pct:clampPct(parseNum(stars),10)}
  ];
- const [stats,setStats]=useState(initial),[visible,setVisible]=useState<Record<K,boolean>>({score:true,accuracy:true,combo:true,pp:true,count300:true,count100:true,count50:false,miss:true});
+ const [stats,setStats]=useState(initial),[visible,setVisible]=useState<Record<K,boolean>>({score:true,accuracy:true,combo:true,pp:true,count300:true,count100:true,count50:true,miss:true});
  const [mode,setMode]=useState("both"),[blur,setBlur]=useState(10),[dark,setDark]=useState(38),[accent,setAccent]=useState("#f0b45b");
  const statOrder:K[]=["score","pp","accuracy","combo","count300","count100","count50","miss"];
  const shown=statOrder.filter(k=>visible[k]);
@@ -94,6 +144,7 @@ const mapMetrics=[
  const setStat=(k:K,v:string)=>setStats(s=>({...s,[k]:v}));
  const [apiQuery,setApiQuery]=useState("");
  const [apiProfile,setApiProfile]=useState<OsuDroidProfile|null>(null);
+ const [historyCollapsed,setHistoryCollapsed]=useState(false);
  const [apiScores,setApiScores]=useState<OsuDroidScore[]>([]);
  const [apiPage,setApiPage]=useState(0);
  const [apiHasMore,setApiHasMore]=useState(false);
@@ -146,7 +197,7 @@ const mapMetrics=[
    setPlayerPp(String(profile.OverallPP));
    if(profile.Region){
     const regionName=new Intl.DisplayNames(["es"],{type:"region"}).of(profile.Region.toUpperCase());
-    setCountry(regionName||profile.Region.toUpperCase());
+    setCountry(profile.Region.toUpperCase());
    }
    const scores=await getScores({uid:profile.UserId,order:"date",page:0});
    setApiScores(scores);
@@ -169,7 +220,7 @@ const mapMetrics=[
    setApiPage(nextPage);
    setApiHasMore(scores.length===100);
   }catch(error){
-   setApiError(error instanceof Error?error.message:"No se pudieron cargar más puntuaciones.");
+   setApiError(error instanceof Error?error.message:language==="es"?"No se pudieron cargar más puntuaciones.":"Could not load more scores.");
   }finally{
    setApiLoading(false);
   }
@@ -198,7 +249,7 @@ const mapMetrics=[
     setApiHasMore(hasMore);
    }
   }catch(error){
-   setApiError(error instanceof Error?error.message:"No se pudo completar la búsqueda del historial.");
+   setApiError(error instanceof Error?error.message:language==="es"?"No se pudo completar la búsqueda del historial.":"Could not complete the history search.");
   }finally{
    setApiSearchingAll(false);
   }
@@ -254,7 +305,7 @@ console.log("[DroidCard] MD5:", score.hash);
 const lookup=await getBeatmapByMd5(score.hash);
    const backgroundUrl=`https://mirror.hinamizawa.ai/v3/osu/beatmaps/bg/${lookup.beatmapset_id}`;
    setBgImage(backgroundUrl);
-   setBgName("Fondo automático");
+   setBgName(language==="es"?"Fondo automático":"Automatic background");
 console.log("[DroidCard] Hinai lookup:", lookup);
 
 const details=await getBeatmapsetDetails(lookup.beatmapset_id);
@@ -264,18 +315,20 @@ console.log("[DroidCard] Hinai details:", details);
    ); 
 
    if(!beatmap){
-    throw new Error("No se encontró la dificultad exacta de esta puntuación.");
+    throw new Error(language==="es"?"No se encontró la dificultad exacta de esta puntuación.":"Could not find the exact difficulty for this score.");
    }
 
    setArtist(details.artist||lookup.beatmapset.artist||"");
    setMap(details.title||lookup.beatmapset.title||"");
    setMapper(details.creator||lookup.beatmapset.creator||"");
    const diffColors=["#6ce5b1","#a78bfa","#f9a8d4","#fbbf24","#60a5fa","#fb8585"];
-   const importedDiffs=details.beatmaps.map((item,index)=>({
-    id:`hinai-${item.id}`,
-    name:item.version,
-    color:diffColors[index%diffColors.length]
-   }));
+   const importedDiffs=[...details.beatmaps]
+    .sort((a,b)=>a.difficulty_rating-b.difficulty_rating)
+    .map((item,index)=>({
+     id:`hinai-${item.id}`,
+     name:item.version,
+     color:diffColors[index%diffColors.length]
+    }));
    setDiffList(importedDiffs);
    const playedDiffId=`hinai-${beatmap.id}`;
    setSelectedDiffId(playedDiffId);
@@ -308,16 +361,21 @@ console.log("[DroidCard] Hinai details:", details);
    setStars(beatmap.difficulty_rating==null?"":Number(beatmap.difficulty_rating).toFixed(2));
   }catch(error){
    const message=error instanceof Error?error.message:"Error desconocido";
-   setApiError(`Puntuación importada, pero no se pudieron cargar los datos del beatmap: ${message}`);
+   setApiError(language==="es"?`Puntuación importada, pero no se pudieron cargar los datos del beatmap: ${message}`:`Score imported, but beatmap data could not be loaded: ${message}`);
   }finally{
    setApiLoading(false);
   }
  };
 
- function exportPng(){
-  const c=document.createElement("canvas");c.width=1920;c.height=1080;const context=c.getContext("2d");if(!context)return;const x:CanvasRenderingContext2D=context;
+ function renderCard(canvas:HTMLCanvasElement,download=false){
+  canvas.width=1920;canvas.height=1080;
+  const version=(drawVersionsRef.current.get(canvas)||0)+1;
+  drawVersionsRef.current.set(canvas,version);
+  const context=canvas.getContext("2d");if(!context)return;
+  const x:CanvasRenderingContext2D=context;
   const loadImg=(src:string)=>new Promise<HTMLImageElement|null>(resolve=>{if(!src)return resolve(null);const img=new Image();if(src.startsWith("http://")||src.startsWith("https://"))img.crossOrigin="anonymous";img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=src;});
   Promise.all([loadImg(bgImage),loadImg(pfpImage)]).then(([bgImg,pfpImg])=>{
+  if(drawVersionsRef.current.get(canvas)!==version)return;
   const g=x.createLinearGradient(0,0,1920,1080);g.addColorStop(0,"#273247");g.addColorStop(.55,"#765044");g.addColorStop(1,"#17202d");x.fillStyle=g;x.fillRect(0,0,1920,1080);
   if(bgImg){const scale=Math.max(1920/bgImg.width,1080/bgImg.height),w=bgImg.width*scale,h=bgImg.height*scale,dx=(1920-w)/2,dy=(1080-h)/2;
    if((mode==="blur"||mode==="both")&&blur>0){const tmp=document.createElement("canvas");tmp.width=1920;tmp.height=1080;const tx=tmp.getContext("2d");
@@ -335,13 +393,32 @@ console.log("[DroidCard] Hinai details:", details);
   else{x.fillStyle=accent;x.fillRect(136,250,168,168);txt(player[0]||"A",220,362,82,"#201a20","700","center");}
   x.restore();x.beginPath();x.arc(220,334,84,0,Math.PI*2);x.strokeStyle="rgba(255,255,255,.78)";x.lineWidth=3.5;x.stroke();
   txt(player,220,462,fitSize(player,34,12,0.68),"#f5f6fa","700","center");
-  if(country.trim()){txt(country,220,494,fitSize(country,19,16,0.72),"#78ded5","600","center");}
-  txt(`Global: ${global}`,220,524,fitSize(`Global: ${global}`,18,16,0.72),"#e6e8f0","500","center");
-  txt(`National: ${national}`,220,552,fitSize(`National: ${national}`,18,16,0.72),"#e6e8f0","500","center");
+  if(country.trim()){const countryText=countryCodes.includes(country)?countryLabel(country):country;txt(countryText,220,494,fitSize(countryText,19,16,0.72),"#78ded5","600","center");}
+  if(global.trim())txt(`Global: ${global}`,220,524,fitSize(`Global: ${global}`,18,16,0.72),"#e6e8f0","500","center");
+  if(national.trim())txt(`National: ${national}`,220,552,fitSize(`National: ${national}`,18,16,0.72),"#e6e8f0","500","center");
   if(playerPp.trim()){txt(`PP: ${playerPp.replace(/pp$/i,"")}pp`,220,588,fitSize(playerPp,22,12,0.7),"#6ce5b1","700","center");}
   box(102,794,236,44,10,"rgba(8,11,18,.52)","rgba(255,255,255,.16)");
   txt(date,220,823,16,"#cfd3df","400","center");
-  if(bgImg){const scale=Math.max(1920/bgImg.width,1080/bgImg.height),w=bgImg.width*scale,h=bgImg.height*scale,dx=(1920-w)/2,dy=(1080-h)/2;const sB=Math.max(4,Math.min(10,Math.round(Math.max(blur,6)/2.5)));const bw=Math.max(1,Math.round(1920/sB)),bh=Math.max(1,Math.round(1080/sB));const sb=document.createElement("canvas");sb.width=bw;sb.height=bh;const sbx=sb.getContext("2d");if(sbx){sbx.drawImage(bgImg,dx/sB,dy/sB,w/sB,h/sB);x.save();x.beginPath();x.roundRect(386,212,1124,656,22);x.clip();x.imageSmoothingEnabled=true;x.drawImage(sb,0,0,1920,1080);x.fillStyle=`rgba(10,13,20,${Math.min(0.42,overlayAlpha*0.58)})`;x.fillRect(386,212,1124,656);x.restore();}}
+  if(bgImg){
+   const scale=Math.max(1920/bgImg.width,1080/bgImg.height);
+   const w=bgImg.width*scale,h=bgImg.height*scale;
+   const dx=(1920-w)/2,dy=(1080-h)/2;
+   const centerBg=document.createElement("canvas");
+   centerBg.width=1920;centerBg.height=1080;
+   const centerCtx=centerBg.getContext("2d");
+   if(centerCtx){
+    centerCtx.filter=`blur(${Math.min(blur*2.5,60)}px)`;
+    centerCtx.drawImage(bgImg,dx,dy,w,h);
+    x.save();
+    x.beginPath();
+    x.roundRect(386,212,1124,656,22);
+    x.clip();
+    x.drawImage(centerBg,0,0);
+    x.fillStyle=`rgba(10,13,20,${Math.min(0.42,overlayAlpha*0.58)})`;
+    x.fillRect(386,212,1124,656);
+    x.restore();
+   }
+  }
   box(386,212,1124,656,22,"rgba(12,16,26,.22)","rgba(255,255,255,.24)");
   box(406,232,1084,132,16,"rgba(10,13,22,.36)","rgba(255,255,255,.18)");
   txt(`${map} - ${diff}`,948,284,38,"#ffffff","700","center");
@@ -353,15 +430,47 @@ console.log("[DroidCard] Hinai details:", details);
   txt("Rank",515,422,19,"#d0d4e0","500","center");
   txt(displayRank||"-",515,620,rankFont,rankColor,"700","center");
   const hasScore=shown.includes("score");
-  if(hasScore){box(642,384,848,142,16,"rgba(12,16,26,.34)","rgba(255,255,255,.2)");txt("Score",666,418,19,"#d0d4e0","500");txt(formatStat("score",stats.score),1462,482,Math.round(fitSize(stats.score,52,11,0.62)*statScale.score/100),"#ffffff","700","right");}
-  const midPair:K[]=(["combo","accuracy"] as K[]).filter(k=>visible[k]);
-  midPair.forEach((k,idx)=>{const mw=414,mx=642+idx*434,my=542,mh=142;box(mx,my,mw,mh,16,"rgba(12,16,26,.34)","rgba(255,255,255,.2)");txt(labels[k],mx+22,my+34,19,"#d0d4e0","500");txt(formatStat(k,stats[k]),mx+mw-24,my+96,Math.round(fitSize(stats[k],42,9,0.64)*statScale[k]/100),k==="combo"?"#f5d04c":"#ffffff","700","right");});
+  if(hasScore){
+   const pos=centerTextPosition.score,labelPos=pos.label,valuePos=pos.value;
+   const labelX=(labelPos.align==="left"?666:labelPos.align==="center"?1066:1466)+labelPos.x;
+   const valueX=(valuePos.align==="left"?666:valuePos.align==="center"?1066:1462)+valuePos.x;
+   box(642,384,848,142,16,"rgba(12,16,26,.34)","rgba(255,255,255,.2)");
+   txt("Score",labelX,418+labelPos.y,19,"#d0d4e0","500",labelPos.align);
+   txt(formatStat("score",stats.score),valueX,482+valuePos.y,Math.round(fitSize(stats.score,52,11,0.62)*statScale.score/100),"#ffffff","700",valuePos.align);
+  }
+  const midPair:CenterTextKey[]=(["combo","accuracy"] as CenterTextKey[]).filter(k=>visible[k]);
+  midPair.forEach((k,idx)=>{
+   const mw=414,mx=642+idx*434,my=542,mh=142;
+   const pos=centerTextPosition[k],labelPos=pos.label,valuePos=pos.value;
+   const labelX=(labelPos.align==="left"?mx+22:labelPos.align==="center"?mx+mw/2:mx+mw-22)+labelPos.x;
+   const valueX=(valuePos.align==="left"?mx+24:valuePos.align==="center"?mx+mw/2:mx+mw-24)+valuePos.x;
+   box(mx,my,mw,mh,16,"rgba(12,16,26,.34)","rgba(255,255,255,.2)");
+   txt(labels[k],labelX,my+34+labelPos.y,19,"#d0d4e0","500",labelPos.align);
+   txt(formatStat(k,stats[k]),valueX,my+96+valuePos.y,Math.round(fitSize(stats[k],42,9,0.64)*statScale[k]/100),k==="combo"?"#f5d04c":"#ffffff","700",valuePos.align);
+  });
   const botExtras=shown.filter(k=>k!=="score"&&k!=="combo"&&k!=="accuracy");
   const botCards=[{label:"Mods",val:modsDisplay,col:"#f5d04c",sc:1,soft:7},...botExtras.map(k=>({label:labels[k],val:formatStat(k,stats[k]),col:k==="miss"?"#ff7b93":k==="pp"?"#6ce5b1":"#ffffff",sc:statScale[k]/100,soft:k==="pp"?8:6}))];
   const bwCount=Math.max(1,botCards.length);
   const bGap=18,bTotalW=848,bCardW=(bTotalW-bGap*(bwCount-1))/bwCount;
   const maxCardFont=Math.max(20,Math.min(34,Math.floor(bCardW/6.2)));
-  botCards.forEach((bc,idx)=>{const bx=642+idx*(bCardW+bGap),by=700,bh=148;box(bx,by,bCardW,bh,16,"rgba(12,16,26,.34)","rgba(255,255,255,.2)");txt(bc.label,bx+16,by+34,17,"#d0d4e0","500");txt(bc.val,bx+bCardW-14,by+96,Math.round(fitSize(bc.val,maxCardFont,bc.soft,0.62)*bc.sc),bc.col,"700","right");});
+  botCards.forEach((bc,idx)=>{
+   const bx=642+idx*(bCardW+bGap),by=700,bh=148;
+   box(bx,by,bCardW,bh,16,"rgba(12,16,26,.34)","rgba(255,255,255,.2)");
+   const key:BottomTextKey=idx===0?"mods":botExtras[idx-1];
+   const pos=bottomTextPosition[key];
+   const labelPos=pos.label;
+   const valuePos=pos.value;
+   const labelX=(labelPos.align==="left"?bx+16:labelPos.align==="center"?bx+bCardW/2:bx+bCardW-16)+labelPos.x;
+   const valueX=(valuePos.align==="left"?bx+14:valuePos.align==="center"?bx+bCardW/2:bx+bCardW-14)+valuePos.x;
+   const availableWidth=bCardW-28;
+   const preferredSize=Math.max(10,Math.round(maxCardFont*bc.sc));
+   x.font=`700 ${preferredSize}px Arial`;
+   const measuredWidth=x.measureText(bc.val).width;
+   const autoScale=measuredWidth>0?Math.min(1,availableWidth/measuredWidth):1;
+   const valueSize=Math.max(10,Math.floor(preferredSize*autoScale));
+   txt(bc.label,labelX,by+34+labelPos.y,17,"#d0d4e0","500",labelPos.align);
+   txt(bc.val,valueX,by+96+valuePos.y,valueSize,bc.col,"700",valuePos.align);
+  });
   box(1530,212,316,656,22,"rgba(10,13,22,.42)","rgba(255,255,255,.24)");
   box(1564,238,248,46,12,"rgba(255,255,255,.14)","rgba(255,255,255,.22)");
   txt(mapStatus,1688,268,20,"#ffffff","600","center");
@@ -376,37 +485,48 @@ console.log("[DroidCard] Hinai details:", details);
   };
   quickVals.forEach((qv,qi)=>{const qx=1564+qi*64,qy=326;x.beginPath();x.arc(qx+18,qy,15,0,Math.PI*2);x.fillStyle="rgba(255,255,255,.08)";x.fill();x.strokeStyle=accent;x.lineWidth=2.5;x.stroke();drawQuickIcon(qi,qx+18,qy);txt(qv,qx+18,qy+36,15,"#f5d04c","700","center");});
   mapMetrics.forEach((m,i)=>{const ry=426+i*84;txt(m.label,1554,ry,17,"#e4e7f0","500");txt(m.exportValue??m.value,1826,ry,18,"#ffffff","700","right");box(1554,ry+12,272,7,3,"rgba(255,255,255,.14)");box(1554,ry+12,Math.round((272*m.pct)/100),7,3,accent);});
-  const url=c.toDataURL("image/png");const a=document.createElement("a");a.download="droidcard-score.png";a.href=url;a.style.display="none";document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1000);});
+  if(download){const url=canvas.toDataURL("image/png");const a=document.createElement("a");a.download="droidcard-score.png";a.href=url;a.style.display="none";document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1000);}
+  });
  }
+ function exportPng(){
+  const canvas=document.createElement("canvas");
+  renderCard(canvas,true);
+ }
+ useEffect(()=>{
+  if(previewCanvasRef.current)renderCard(previewCanvasRef.current);
+ });
  return <main className="app-shell">
-  <header className="topbar"><div className="brand"><div className="brand-mark">D</div><div><strong>DroidCard</strong><span>osu!droid Score Card Maker</span></div></div><button className="export-button" onClick={exportPng}><Download size={17}/> Export PNG</button></header>
-  <section className="intro"><div className="eyebrow"><Sparkles size={14}/> SCORE CARDS, REIMAGINED</div><h1>Tu resultado. <span>Tu historia.</span></h1><p>Una tarjeta inspirada en las pantallas de resultados de osu!droid: jugador, score y datos del beatmap en una sola composición.</p></section>
+  <header className="topbar"><div className="brand"><div className="brand-mark">D</div><div><strong>DroidCard</strong><span>osu!droid Score Card Maker</span></div></div><div className="topbar-actions"><button type="button" className="language-toggle" onClick={()=>setLanguage(v=>v==="es"?"en":"es")} aria-label={language==="es"?"Switch to English":"Cambiar a español"}>{language==="es"?"EN":"ES"}</button><button className="export-button" onClick={exportPng}><Download size={17}/> {language==="es"?"Exportar PNG":"Export PNG"}</button></div></header>
+  <section className="intro"><div className="eyebrow"><Sparkles size={14}/> {language==="es"?"TARJETAS DE PUNTUACIÓN, REIMAGINADAS":"SCORE CARDS, REIMAGINED"}</div><h1>{language==="es"?"Tu resultado.":"Your score."} <span>{language==="es"?"Tu historia.":"Your story."}</span></h1><p>{language==="es"?"Una tarjeta inspirada en las pantallas de resultados de osu!droid: jugador, score y datos del beatmap en una sola composición.":"A card inspired by osu!droid result screens: player, score, and beatmap details in one composition."}</p></section>
   <div className="workspace">
-   <section className="preview-panel"><div className="section-heading"><Eye size={18}/><h2>Vista previa</h2><span className="live-tag">LIVE</span></div>
-    <div className="score-card"><div className="card-bg" style={bg}/>
-     <section className="player-column"><div className="avatar">{pfpImage?<img src={pfpImage} alt={player}/>:(player[0]||"")}</div><h3>{player}</h3><p className="rank-lines">{country.trim()&&<strong className="country-line">{country}</strong>}<span>Global: {global}</span><span>National: {national}</span></p>{playerPp.trim()&&<strong className="player-pp">PP: {playerPp.replace(/pp$/i,"")}pp</strong>}<small>{date}</small></section>
-     <section className="result-column"><header className="map-heading centered-heading"><h2>{artist.trim()?`${artist} - `:""}{map} - {diff}</h2><p>{artist.trim()&&<>Artist: {artist} <span>·</span> </>}Map: {mapper} <span>·</span> Diff: {diff}</p><div className="diff-dots-bar">{diffList.map(df=><button type="button" key={df.id} onClick={()=>selectPlayedDiff(df.id)} className={df.id===selectedDiffId?"diff-dot-chip selected-diff-dot":"diff-dot-chip"} title={`${df.name} (elegir diff)`} style={{background:df.color,borderRadius:"50%"}}/>)}<b className="mods-inline">{modsDisplay}</b></div></header>
-      <div className="result-grid"><div className="rank-panel" style={{"--rank-scale":displayRank.length>=2?0.78:1} as React.CSSProperties}><span>RANK</span><strong style={{color:rankColor}}>{displayRank||"-"}</strong></div><div className="stats-grid">
-       {shown.includes("score")&&<div className="score-tile wide"><span>SCORE</span><strong>{formatStat("score",stats.score)}</strong></div>}
-       {shown.filter(k=>k!=="score").map(k=><div className="score-tile" key={k} style={{"--stat-scale":statScale[k]/100,"--val-shrink":Math.max(0.66,Math.min(1,7/Math.max(1,stats[k].trim().length)))} as React.CSSProperties}><span>{labels[k].toUpperCase()}</span><strong className={k==="miss"?"miss":""}>{formatStat(k,stats[k])}</strong></div>)}
-      </div></div>
-     </section>
-     <aside className="map-column"><div className="classified">{mapStatus.toUpperCase()}</div>{mapMetrics.map(m=><div className="map-detail" key={m.label}><div className="map-detail-top"><span>{m.label}</span><b>{m.value}</b></div><div className="map-bar"><i style={{width:`${m.pct}%`,background:accent}}/></div></div>)}<div className="map-column-footer">BEATMAP DATA</div></aside>
-    </div><p className="preview-note">Tarjeta horizontal 16:9 · Lista para personalizar.</p>
+   <section className="preview-panel"><div className="section-heading"><Eye size={18}/><h2>{language==="es"?"Vista previa":"Preview"}</h2><span className="live-tag">LIVE</span></div>
+    <canvas
+      ref={previewCanvasRef}
+      className="score-preview-canvas"
+      width={1920}
+      height={1080}
+      aria-label="Vista previa de la tarjeta"
+     />
+     <div className="preview-diff-controls">
+      <span>{language==="es"?"Dificultad jugada:":"Played difficulty:"}</span>
+      {diffList.map(df=><button type="button" key={df.id} onClick={()=>selectPlayedDiff(df.id)} className={df.id===selectedDiffId?"diff-dot-chip selected-diff-dot":"diff-dot-chip"} title={`${df.name} (elegir diff)`} style={{background:df.color,borderRadius:"50%"}}/>)}
+      <b className="mods-inline">{modsDisplay}</b>
+     </div>
+     <p className="preview-note">{language==="es"?"Vista previa idéntica al PNG · 1920 × 1080.":"Preview matches the exported PNG · 1920 × 1080."}</p>
    </section>
-   <section className="editor-panel"><div className="section-heading"><SlidersHorizontal size={18}/><h2>Personalización</h2></div>
+   <section className="editor-panel"><div className="section-heading"><SlidersHorizontal size={18}/><h2>{language==="es"?"Personalización":"Customization"}</h2></div>
     <div className="field-group api-importer">
-     <h3>Importar desde osu!droid</h3>
-     <p>Busca cualquier jugador mediante su nombre o UID.</p>
+     <h3>{language==="es"?"Importar desde osu!droid":"Import from osu!droid"}</h3>
+     <p>{language==="es"?"Busca cualquier jugador mediante su nombre o UID.":"Find any player by username or UID."}</p>
      <div className="api-search-row">
       <input
-       placeholder="Nombre de jugador o UID"
+       placeholder={language==="es"?"Nombre de jugador o UID":"Player username or UID"}
        value={apiQuery}
        onChange={e=>setApiQuery(e.target.value)}
        onKeyDown={e=>{if(e.key==="Enter")void searchOsuDroid();}}
       />
       <button type="button" onClick={()=>void searchOsuDroid()} disabled={apiLoading}>
-       {apiLoading?"Buscando...":"Buscar"}
+       {apiLoading?(language==="es"?"Buscando...":"Searching..."):(language==="es"?"Buscar":"Search")}
       </button>
      </div>
      {apiError&&<p className="api-error">{apiError}</p>}
@@ -420,13 +540,20 @@ console.log("[DroidCard] Hinai details:", details);
        <span>Plays: {apiProfile.OverallPlaycount}</span>
        <span>Accuracy: {(apiProfile.OverallAccuracy*100).toFixed(2)}%</span>
       </div>
+      <button
+       type="button"
+       className="api-history-toggle"
+       aria-expanded={!historyCollapsed}
+       onClick={()=>setHistoryCollapsed(v=>!v)}
+      >{historyCollapsed?(language==="es"?"Mostrar historial ↓":"Show history ↓"):(language==="es"?"Ocultar historial ↑":"Hide history ↑")}</button>
+      {!historyCollapsed&&<>
       <div className="api-score-heading">
-       <strong>Buscar mapas jugados</strong>
-       <span>{playedMaps.length} mapas</span>
+       <strong>{language==="es"?"Buscar mapas jugados":"Search played maps"}</strong>
+       <span>{playedMaps.length} {language==="es"?"mapas":"maps"}</span>
       </div>
       <input
        className="api-map-search"
-       placeholder="Buscar por nombre del mapa..."
+       placeholder={language==="es"?"Buscar por nombre del mapa...":"Search by map name..."}
        value={mapQuery}
        onChange={e=>{setMapQuery(e.target.value);setSelectedMapHash("");}}
       />
@@ -435,10 +562,10 @@ console.log("[DroidCard] Hinai details:", details);
        className="api-load-more"
        onClick={()=>void searchAllMapHistory()}
        disabled={apiLoading||apiSearchingAll}
-      >{apiSearchingAll?`Buscando... página ${apiSearchProgress}/100`:"Buscar en todo el historial"}</button>}
-      {apiSearchingAll&&<p className="api-search-progress">Revisando puntuaciones. Puedes seguir viendo los resultados mientras carga.</p>}
+      >{apiSearchingAll?`Searching... page ${apiSearchProgress}/100`:language==="es"?"Buscar en todo el historial":"Search entire history"}</button>}
+      {apiSearchingAll&&<p className="api-search-progress">{language==="es"?"Revisando puntuaciones. Puedes seguir viendo los resultados mientras carga.":"Checking scores. You can keep browsing results while they load."}</p>}
       {mapQuery.trim()!==""&&filteredMaps.length===0&&
-       <p>No hay mapas coincidentes entre las puntuaciones cargadas.</p>}
+       <p>{language==="es"?"No hay mapas coincidentes entre las puntuaciones cargadas.":"No matching maps among the loaded scores."}</p>}
       {filteredMaps.length>0&&
        <div className="api-map-list">
         {filteredMaps.map(item=><button
@@ -448,18 +575,18 @@ console.log("[DroidCard] Hinai details:", details);
          onClick={()=>setSelectedMapHash(item.hash)}
         >
          <span>{item.name}</span>
-         <small>{item.count} puntuaciones</small>
+         <small>{item.count} {language==="es"?"puntuaciones":"scores"}</small>
         </button>)}
        </div>}
       <div className="api-score-heading">
-       <strong>{selectedMapHash?"Puntuaciones del mapa":"Puntuaciones recientes"}</strong>
-       <span>{selectedMapScores.length} cargadas</span>
+       <strong>{selectedMapHash?(language==="es"?"Puntuaciones del mapa":"Map scores"):(language==="es"?"Puntuaciones recientes":"Recent scores")}</strong>
+       <span>{selectedMapScores.length} {language==="es"?"cargadas":"loaded"}</span>
       </div>
       {selectedMapHash&&<button
        type="button"
        className="api-load-more"
        onClick={()=>setSelectedMapHash("")}
-      >Ver todas las puntuaciones</button>}
+      >{language==="es"?"Ver todas las puntuaciones":"View all scores"}</button>}
       {selectedMapScores.map(score=><button
        type="button"
        className="api-score-card"
@@ -477,34 +604,35 @@ console.log("[DroidCard] Hinai details:", details);
         <span><small>PUNTUACIÓN</small><strong>{formatNumber(score.score)}</strong></span>
        </span>
        <span className="api-card-footer">
-        <span>{score.date?new Date(score.date*1000).toLocaleDateString("es-CO"):"Fecha desconocida"}</span>
-        <span>Mods: {score.mods==null?"Se intentarán recuperar al importar":"Disponibles"}</span>
+        <span>{score.date?new Date(score.date*1000).toLocaleDateString("es-CO"):language==="es"?"Fecha desconocida":"Unknown date"}</span>
+        <span>Mods: {score.mods==null?language==="es"?"Se intentarán recuperar al importar":"Will be retrieved on import":"Available"}</span>
        </span>
       </button>)}
-      {apiScores.length===0&&!apiLoading&&<p>No se encontraron puntuaciones.</p>}
+      {apiScores.length===0&&!apiLoading&&<p>{language==="es"?"No se encontraron puntuaciones.":"No scores found."}</p>}
       {apiHasMore&&<button
        type="button"
        className="api-load-more"
        onClick={()=>void loadMoreOsuDroid()}
        disabled={apiLoading}
-      >{apiLoading?"Cargando...":"Cargar 100 más"}</button>}
+      >{apiLoading?(language==="es"?"Cargando...":"Loading..."):(language==="es"?"Cargar 100 más":"Load 100 more")}</button>}
+      </>}
      </div>}
     </div>
-    <div className="field-group"><h3>Jugador y beatmap</h3>
-      <label className="upload-bg"><span>Foto de perfil (PFP)</span><input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f){const reader=new FileReader();reader.onload=()=>{setPfpImage(String(reader.result||""));setPfpName(f.name)};reader.readAsDataURL(f)}}}/></label>
-      {pfpName&&<div className="bg-selected"><span>{pfpName}</span><button type="button" onClick={()=>{setPfpImage("");setPfpName("")}}>Quitar PFP</button></div>}
-      <label>Jugador<input value={player} onChange={e=>setPlayer(e.target.value)}/></label>
-      <label>País<select className="country-select" value={countries.includes(country)?country:"Otro"} onChange={e=>{if(e.target.value!=="Otro")setCountry(e.target.value);}}>{countries.map(c=><option key={c} value={c}>{c}</option>)}<option value="Otro">Otro (escribir abajo)</option></select></label>
-      {!countries.includes(country)&&<label>País personalizado<input value={country} onChange={e=>setCountry(e.target.value)}/></label>}
-      {[["Ranking nacional",national,setNational],["Ranking global",global,setGlobal],["PP del jugador",playerPp,setPlayerPp],["Beatmap",map,setMap],["Dificultad",diff,setDiff],["Artista",artist,setArtist],["Mapper",mapper,setMapper]].map(([label,value,set]:any)=><label key={label}>{label}<input value={value} onChange={e=>set(e.target.value)}/></label>)}
+    <div className="field-group"><h3>{language==="es"?"Jugador y beatmap":"Player and beatmap"}</h3>
+      <label className="upload-bg"><span>{language==="es"?"Foto de perfil (PFP)":"Profile picture (PFP)"}</span><input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f){const reader=new FileReader();reader.onload=()=>{setPfpImage(String(reader.result||""));setPfpName(f.name)};reader.readAsDataURL(f)}}}/></label>
+      {pfpName&&<div className="bg-selected"><span>{pfpName}</span><button type="button" onClick={()=>{setPfpImage("");setPfpName("")}}>{language==="es"?"Quitar PFP":"Remove PFP"}</button></div>}
+      <label>{language==="es"?"Jugador":"Player"}<input value={player} onChange={e=>setPlayer(e.target.value)}/></label>
+      <label>{language==="es"?"País":"Country"}<select className="country-select" value={country?(countryCodes.includes(country)?"__country__":"Otro"):""} onChange={e=>{if(e.target.value!=="Otro"&&e.target.value!=="__country__")setCountry(e.target.value);}}><option value="">{language==="es"?"Seleccionar país":"Select country"}</option>{countryCodes.map(c=><option key={c} value={c}>{countryLabel(c)}</option>)}<option value="Otro">{language==="es"?"Otro (escribir abajo)":"Other (enter below)"}</option></select></label>
+      {country&&!countryCodes.includes(country)&&<label>{language==="es"?"País personalizado":"Custom country"}<input value={country} onChange={e=>setCountry(e.target.value)}/></label>}
+      {[[language==="es"?"Ranking nacional":"National ranking",national,setNational],[language==="es"?"Ranking global":"Global ranking",global,setGlobal],[language==="es"?"PP del jugador":"Player PP",playerPp,setPlayerPp],[language==="es"?"Beatmap":"Beatmap",map,setMap],[language==="es"?"Dificultad":"Difficulty",diff,setDiff],[language==="es"?"Artista":"Artist",artist,setArtist],[language==="es"?"Mapper":"Mapper",mapper,setMapper]].map(([label,value,set]:any)=><label key={label}>{label}<input value={value} onChange={e=>set(e.target.value)}/></label>)}
       <div className="diff-manager">
-       <span className="diff-manager-title">Dificultades (puntos superiores)</span>
+       <span className="diff-manager-title">{language==="es"?"Dificultades (puntos superiores)":"Difficulties (top dots)"}</span>
        <div className="diff-add-row">
-        <input placeholder="Nombre diff (ej. Extra)" value={newDiffName} onChange={e=>setNewDiffName(e.target.value)}/>
+        <input placeholder={language==="es"?"Nombre diff (ej. Extra)":"Difficulty name (e.g. Extra)"} value={newDiffName} onChange={e=>setNewDiffName(e.target.value)}/>
         <input type="color" className="diff-color-input" value={newDiffColor} onChange={e=>setNewDiffColor(e.target.value)}/>
-        <button type="button" className="diff-action-btn" onClick={addDiff}>+ Diff</button>
+        <button type="button" className="diff-action-btn" onClick={addDiff}>{language==="es"?"+ Diff":"+ Difficulty"}</button>
        </div>
-       {diffList.length>0&&<label className="diff-played-select-wrap">Diff jugada<select className="country-select" value={selectedDiffId} onChange={e=>selectPlayedDiff(e.target.value)}>{diffList.map((df,idx)=><option key={df.id} value={df.id}>{idx+1}. {df.name}</option>)}</select></label>}
+       {diffList.length>0&&<label className="diff-played-select-wrap">{language==="es"?"Diff jugada":"Played difficulty"}<select className="country-select" value={selectedDiffId} onChange={e=>selectPlayedDiff(e.target.value)}>{diffList.map((df,idx)=><option key={df.id} value={df.id}>{idx+1}. {df.name}</option>)}</select></label>}
        <div className="diff-list">
         {diffList.map((df,idx)=><div key={df.id} className={df.id===selectedDiffId?"diff-item-row played-row":"diff-item-row"}>
          <input type="color" className="diff-mini-color" value={df.color} onChange={e=>updateDiffColor(df.id,e.target.value)}/>
@@ -518,23 +646,84 @@ console.log("[DroidCard] Hinai details:", details);
        </div>
        </div>
       </div>
-    <div className="field-group"><h3>Resultado</h3><div className="two-fields"><label>Rank<input value={rank} onChange={e=>setRank(e.target.value)}/></label><label>Mods (teclado)<input placeholder="Ej: HD DT CS" value={mods} onChange={e=>setMods(e.target.value)}/></label></div>
+    <div className="field-group"><h3>{language==="es"?"Resultado":"Result"}</h3><div className="two-fields"><label>Rank<input value={rank} onChange={e=>setRank(e.target.value)}/></label><label>{language==="es"?"Mods (teclado)":"Mods (keyboard)"}<input placeholder={language==="es"?"Ej: HD DT CS":"e.g. HD DT CS"} value={mods} onChange={e=>setMods(e.target.value)}/></label></div>
       {hasCs&&<label className="range-label">Custom Speed (CS) <b>{csSpeed.toFixed(2).replace(/0$/,"").replace(/\.$/,"")}x</b><input type="range" min="0.5" max="2.0" step="0.05" value={csSpeed} onChange={e=>setCsSpeed(+e.target.value)}/></label>}
       <div className="mods-selector">{modOptions.map(m=><button type="button" key={m} className={activeMods.includes(m)?"mod-chip active":"mod-chip"} onClick={()=>toggleMod(m)}>{m}</button>)}<button type="button" className="mod-chip clear" onClick={()=>setMods("")}>NM</button></div>
 
      {(Object.keys(labels) as K[]).map(k=><div className={`stat-control ${visible[k]?"":"is-off"}`} key={k}>
       <div className="stat-control-top"><label className="check-label"><input type="checkbox" checked={visible[k]} onChange={e=>setVisible(v=>({...v,[k]:e.target.checked}))}/>{labels[k]}</label><input className="stat-value" value={stats[k]} disabled={!visible[k]} onChange={e=>setStat(k,e.target.value)}/></div>
-      <label className="stat-size">Tamaño <b>{statScale[k]}%</b><input type="range" min="70" max="140" step="5" value={statScale[k]} disabled={!visible[k]} onChange={e=>setStatScale(v=>({...v,[k]:+e.target.value}))}/></label>
+      <label className="stat-size">{language==="es"?"Tamaño":"Size"} <b>{statScale[k]}%</b><input type="range" min="70" max="200" step="5" value={statScale[k]} disabled={!visible[k]} onChange={e=>setStatScale(v=>({...v,[k]:+e.target.value}))}/></label>
      </div>)}
-    </div>
-    <div className="field-group"><h3>Información del beatmap</h3><label>Estado del mapa<select className="country-select" value={mapStatus} onChange={e=>setMapStatus(e.target.value)}>{statusOptions.map(st=><option key={st} value={st}>{st}</option>)}</select></label><div className="two-fields">{[["Duración",length,setLength],["BPM",bpm,setBpm],["Objetos",objects,setObjects],["Estrellas",stars,setStars]].map(([l,v,s]:any)=><label key={l}>{l}<input value={v} onChange={e=>s(e.target.value)}/></label>)}</div><label>Fecha<input value={date} onChange={e=>setDate(e.target.value)}/></label></div>
-    <div className="field-group"><h3>Fondo del beatmap</h3>
-      <label className="upload-bg"><span>Seleccionar imagen de fondo</span><input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f){const reader=new FileReader();reader.onload=()=>{setBgImage(String(reader.result||""));setBgName(f.name)};reader.readAsDataURL(f)}}}/></label>
-      {bgName&&<div className="bg-selected"><span>{bgName}</span><button type="button" onClick={()=>{setBgImage("");setBgName("")}}>Quitar imagen</button></div>}
-      <p className="bg-help">Elige una imagen guardada en tu teléfono. Se usará en la vista previa y en el PNG exportado.</p>
+     <div className="bottom-position-editor">
+      <h3>{language==="es"?"Posición de textos inferiores":"Bottom text positions"}</h3>
+      {([
+       {key:"mods" as BottomTextKey,label:"Mods"},
+       {key:"pp" as BottomTextKey,label:"PP"},
+       {key:"count300" as BottomTextKey,label:"300"},
+       {key:"count100" as BottomTextKey,label:"100"},
+       {key:"count50" as BottomTextKey,label:"50"},
+       {key:"miss" as BottomTextKey,label:"Miss"}
+      ]).filter(item=>item.key==="mods"||visible[item.key as K]).map(item=>
+       <div className="bottom-position-card" key={item.key}>
+        <strong>{item.label}</strong>
+        {(["label","value"] as const).map(target=>
+         <div className="bottom-position-row" key={target}>
+          <span>{target==="label"?(language==="es"?"Etiqueta":"Label"):(language==="es"?"Valor":"Value")}</span>
+          <select value={bottomTextPosition[item.key][target].align} onChange={e=>updateBottomText(item.key,target,{align:e.target.value as TextOffset["align"]})}>
+           <option value="left">{language==="es"?"Izquierda":"Left"}</option>
+           <option value="center">{language==="es"?"Centro":"Center"}</option>
+           <option value="right">{language==="es"?"Derecha":"Right"}</option>
+          </select>
+          <div className="bottom-move-controls">
+           <button type="button" onClick={()=>moveBottomText(item.key,target,0,-2)}>↑</button>
+           <button type="button" onClick={()=>moveBottomText(item.key,target,-2,0)}>←</button>
+           <button type="button" onClick={()=>moveBottomText(item.key,target,0,2)}>↓</button>
+           <button type="button" onClick={()=>moveBottomText(item.key,target,2,0)}>→</button>
+           <button type="button" onClick={()=>resetBottomText(item.key,target)}>↺</button>
+          </div>
+         </div>
+        )}
+       </div>
+      )}
      </div>
-     <div className="field-group"><h3>Fondo y estilo</h3><div className="mode-grid">{(["original","blur","dark","both"]).map(m=><button key={m} className={mode===m?"mode active":"mode"} onClick={()=>setMode(m)}>{({original:"Original",blur:"Blur",dark:"Oscuro",both:"Ambos"} as any)[m]}</button>)}</div><label className="range-label">Desenfoque <b>{blur}px</b><input type="range" min="0" max="30" value={blur} onChange={e=>setBlur(+e.target.value)}/></label><label className="range-label">Oscurecimiento <b>{dark}%</b><input type="range" min="0" max="85" value={dark} onChange={e=>setDark(+e.target.value)}/></label><label>Color de acento<input className="color-input" type="color" value={accent} onChange={e=>setAccent(e.target.value)}/></label></div>
-    <button className="wide-export" onClick={exportPng}><Download size={17}/> Exportar tarjeta PNG</button>
+     <div className="bottom-position-editor">
+      <h3>{language==="es"?"Posición de textos centrales":"Center text positions"}</h3>
+      {([
+       {key:"score" as CenterTextKey,label:"Score"},
+       {key:"combo" as CenterTextKey,label:"Max Combo"},
+       {key:"accuracy" as CenterTextKey,label:"Accuracy"}
+      ]).filter(item=>visible[item.key]).map(item=>
+       <div className="bottom-position-card" key={item.key}>
+        <strong>{item.label}</strong>
+        {(["label","value"] as const).map(target=>
+         <div className="bottom-position-row" key={target}>
+          <span>{target==="label"?(language==="es"?"Etiqueta":"Label"):(language==="es"?"Valor":"Value")}</span>
+          <select value={centerTextPosition[item.key][target].align} onChange={e=>updateCenterText(item.key,target,{align:e.target.value as TextOffset["align"]})}>
+           <option value="left">{language==="es"?"Izquierda":"Left"}</option>
+           <option value="center">{language==="es"?"Centro":"Center"}</option>
+           <option value="right">{language==="es"?"Derecha":"Right"}</option>
+          </select>
+          <div className="bottom-move-controls">
+           <button type="button" onClick={()=>moveCenterText(item.key,target,0,-2)}>↑</button>
+           <button type="button" onClick={()=>moveCenterText(item.key,target,-2,0)}>←</button>
+           <button type="button" onClick={()=>moveCenterText(item.key,target,0,2)}>↓</button>
+           <button type="button" onClick={()=>moveCenterText(item.key,target,2,0)}>→</button>
+           <button type="button" onClick={()=>resetCenterText(item.key,target)}>↺</button>
+          </div>
+         </div>
+        )}
+       </div>
+      )}
+     </div>
+    </div>
+    <div className="field-group"><h3>{language==="es"?"Información del beatmap":"Beatmap information"}</h3><label>{language==="es"?"Estado del mapa":"Map status"}<select className="country-select" value={mapStatus} onChange={e=>setMapStatus(e.target.value)}><option value="">{language==="es"?"Seleccionar estado":"Select status"}</option>{statusOptions.map(st=><option key={st} value={st}>{st}</option>)}</select></label><div className="two-fields">{[[language==="es"?"Duración":"Length",length,setLength],["BPM",bpm,setBpm],[language==="es"?"Objetos":"Objects",objects,setObjects],["Estrellas",stars,setStars]].map(([l,v,s]:any)=><label key={l}>{l}<input value={v} onChange={e=>s(e.target.value)}/></label>)}</div><label>{language==="es"?"Fecha":"Date"}<input value={date} onChange={e=>setDate(e.target.value)}/></label></div>
+    <div className="field-group"><h3>{language==="es"?"Fondo del beatmap":"Beatmap background"}</h3>
+      <label className="upload-bg"><span>{language==="es"?"Seleccionar imagen de fondo":"Select background image"}</span><input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f){const reader=new FileReader();reader.onload=()=>{setBgImage(String(reader.result||""));setBgName(f.name)};reader.readAsDataURL(f)}}}/></label>
+      {bgName&&<div className="bg-selected"><span>{bgName}</span><button type="button" onClick={()=>{setBgImage("");setBgName("")}}> {language==="es"?"Quitar imagen":"Remove image"}</button></div>}
+      <p className="bg-help">{language==="es"?"Elige una imagen guardada en tu teléfono. Se usará en la vista previa y en el PNG exportado.":"Choose an image saved on your phone. It will be used in the preview and exported PNG."}</p>
+     </div>
+     <div className="field-group"><h3>{language==="es"?"Fondo y estilo":"Background and style"}</h3><div className="mode-grid">{(["original","blur","dark","both"]).map(m=><button key={m} className={mode===m?"mode active":"mode"} onClick={()=>setMode(m)}>{({original:"Original",blur:"Blur",dark:language==="es"?"Oscuro":"Dark",both:language==="es"?"Ambos":"Both"} as any)[m]}</button>)}</div><label className="range-label">{language==="es"?"Desenfoque":"Blur"} <b>{blur}px</b><input type="range" min="0" max="30" value={blur} onChange={e=>setBlur(+e.target.value)}/></label><label className="range-label">{language==="es"?"Oscurecimiento":"Darkness"} <b>{dark}%</b><input type="range" min="0" max="85" value={dark} onChange={e=>setDark(+e.target.value)}/></label><label>{language==="es"?"Color de acento":"Accent color"}<input className="color-input" type="color" value={accent} onChange={e=>setAccent(e.target.value)}/></label></div>
+    <button className="wide-export" onClick={exportPng}><Download size={17}/> {language==="es"?"Exportar tarjeta PNG":"Export scorecard PNG"}</button>
    </section>
     </div>
   <footer>DROIDCARD <span>·</span> Redesign 0.3.0</footer>

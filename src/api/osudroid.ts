@@ -112,9 +112,11 @@ export async function getProfileByUsername(
     throw new Error("Introduce un nombre de jugador.");
   }
 
-  return request<OsuDroidProfile>(
+  const profile = await request<OsuDroidProfile>(
     `${API_BASE}/profile-username/${encodeURIComponent(name)}`
   );
+
+  return getProfileByUid(profile.UserId);
 }
 
 // ─── Scores ────────────────────────────────────────────
