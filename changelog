@@ -1,0 +1,47 @@
+Changelog / Registro de cambios
+
+All notable changes to DroidCard are documented here.
+
+Todos los cambios importantes de DroidCard se documentan aquí.
+
+---
+
+[Unreleased] — 2026-12-10
+
+Added / Añadido
+
+- Added osu!droid player search by username or UID.
+- Added automatic import of available player profile information.
+- Added recent score browsing and pagination.
+- Added beatmap-name filtering and score selection.
+- Added score importing, including rank, mods, score, accuracy, combo, PP and hit counts.
+- Added score mod retrieval when leaderboard data is available.
+- Added Hinai beatmap lookup using MD5 hashes.
+- Added available beatmap metadata and difficulty information.
+- Added beatmapset background loading when available.
+- Added multiple difficulty management with colors, selection and reordering.
+- Added custom CS speed handling with adjusted BPM and duration.
+- Added individual statistic visibility and size controls.
+- Added custom avatar and background uploads.
+- Added background blur, darkness and display modes.
+- Added accent color customization.
+- Added live preview and 1920 × 1080 PNG export.
+
+Improved / Mejorado
+
+- Improved score importing so score information is preserved when beatmap lookup fails.
+- Improved manual editing and fallback options for unavailable API data.
+- Improved score history browsing with progressive pagination.
+- Improved number formatting for score and PP values.
+- Ensured player integrations work with different osu!droid accounts instead of a single hardcoded player.
+
+Documentation / Documentación
+
+- Updated README with English and Spanish documentation.
+- Added project features, integrations, technologies and credits to the README.
+
+Notes / Notas
+
+- External osu!droid and Hinai services may return incomplete or unavailable data.
+- Beatmap metadata, backgrounds and score mods depend on external service availability.
+- PNG export resolution: 1920 × 1080 (16:9).
