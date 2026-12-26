@@ -19,6 +19,11 @@ export default function App(){
  const [language,setLanguage]=useState<"es"|"en">("es");
  const previewCanvasRef=useRef<HTMLCanvasElement|null>(null);
  const drawVersionsRef=useRef(new WeakMap<HTMLCanvasElement,number>());
+ const [cardStyle,setCardStyle]=useState<"classic"|"thumbnail">("classic");
+ const [showFc,setShowFc]=useState(false);
+ const [showFlag,setShowFlag]=useState(true);
+ const [contentScale,setContentScale]=useState(100);
+ const [frameScale,setFrameScale]=useState(100);
  const [bgImage,setBgImage]=useState("");
  const [bgName,setBgName]=useState("");
  const [pfpImage,setPfpImage]=useState("");
@@ -374,7 +379,8 @@ console.log("[DroidCard] Hinai details:", details);
   const context=canvas.getContext("2d");if(!context)return;
   const x:CanvasRenderingContext2D=context;
   const loadImg=(src:string)=>new Promise<HTMLImageElement|null>(resolve=>{if(!src)return resolve(null);const img=new Image();if(src.startsWith("http://")||src.startsWith("https://"))img.crossOrigin="anonymous";img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=src;});
-  Promise.all([loadImg(bgImage),loadImg(pfpImage)]).then(([bgImg,pfpImg])=>{
+  const flagSrc=cardStyle==="thumbnail"&&countryCodes.includes(country)?`https://flagcdn.com/w1280/${country.toLowerCase()}.png`:"";
+  Promise.all([loadImg(bgImage),loadImg(pfpImage),loadImg(flagSrc)]).then(([bgImg,pfpImg,flagImg])=>{
   if(drawVersionsRef.current.get(canvas)!==version)return;
   const g=x.createLinearGradient(0,0,1920,1080);g.addColorStop(0,"#273247");g.addColorStop(.55,"#765044");g.addColorStop(1,"#17202d");x.fillStyle=g;x.fillRect(0,0,1920,1080);
   if(bgImg){const scale=Math.max(1920/bgImg.width,1080/bgImg.height),w=bgImg.width*scale,h=bgImg.height*scale,dx=(1920-w)/2,dy=(1080-h)/2;
@@ -383,6 +389,10 @@ console.log("[DroidCard] Hinai details:", details);
    else{x.drawImage(bgImg,dx,dy,w,h);}}
   const overlayAlpha=Math.min(0.75,shade*0.75+0.12);
   x.fillStyle=`rgba(8,11,18,${overlayAlpha})`;x.fillRect(0,0,1920,1080);
+  const save=()=>{if(!download)return;const url=canvas.toDataURL("image/png");const a=document.createElement("a");a.download="droidcard-score.png";a.href=url;a.style.display="none";document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1000);};
+  let title=map.replace(/\.osu$/i,"");
+  if(diff&&title.endsWith(`[${diff}]`))title=title.slice(0,-(diff.length+2)).trim();
+  if(cardStyle==="thumbnail"){drawThumbnail(x,pfpImg,flagImg,title);save();return;}
   const box=(a:number,b:number,w:number,h:number,r:number,col:string,stroke?:string)=>{x.beginPath();x.roundRect(a,b,w,h,r);x.fillStyle=col;x.fill();if(stroke){x.strokeStyle=stroke;x.lineWidth=2;x.stroke();}};
   const fitSize=(s:string,base:number,softLen:number,minScale=0.62)=>{const len=s.trim().length;if(len<=softLen)return base;const ratio=Math.max(minScale,softLen/len);return Math.round(base*ratio);};
   const txt=(s:string,a:number,b:number,size:number,col:string,weight="400",align:CanvasTextAlign="left")=>{x.font=`${weight} ${size}px Arial`;x.fillStyle=col;x.textAlign=align;x.fillText(s,a,b)};
@@ -421,7 +431,7 @@ console.log("[DroidCard] Hinai details:", details);
   }
   box(386,212,1124,656,22,"rgba(12,16,26,.22)","rgba(255,255,255,.24)");
   box(406,232,1084,132,16,"rgba(10,13,22,.36)","rgba(255,255,255,.18)");
-  txt(`${map} - ${diff}`,948,284,38,"#ffffff","700","center");
+  txt(title,948,284,38,"#ffffff","700","center");
   txt(`Map: ${mapper}   Diff: ${diff}`,948,322,20,"#6fe3c1","600","center");
   diffList.forEach((df,idx)=>{const cx=430+idx*24,cy=348;x.beginPath();x.arc(cx,cy,7,0,Math.PI*2);x.fillStyle=df.color;x.fill();if(df.id===selectedDiffId){x.beginPath();x.arc(cx,cy,10,0,Math.PI*2);x.strokeStyle="#ffffff";x.lineWidth=2;x.stroke();}});
   const rankLen=displayRank.length;
@@ -485,8 +495,50 @@ console.log("[DroidCard] Hinai details:", details);
   };
   quickVals.forEach((qv,qi)=>{const qx=1564+qi*64,qy=326;x.beginPath();x.arc(qx+18,qy,15,0,Math.PI*2);x.fillStyle="rgba(255,255,255,.08)";x.fill();x.strokeStyle=accent;x.lineWidth=2.5;x.stroke();drawQuickIcon(qi,qx+18,qy);txt(qv,qx+18,qy+36,15,"#f5d04c","700","center");});
   mapMetrics.forEach((m,i)=>{const ry=426+i*84;txt(m.label,1554,ry,17,"#e4e7f0","500");txt(m.exportValue??m.value,1826,ry,18,"#ffffff","700","right");box(1554,ry+12,272,7,3,"rgba(255,255,255,.14)");box(1554,ry+12,Math.round((272*m.pct)/100),7,3,accent);});
-  if(download){const url=canvas.toDataURL("image/png");const a=document.createElement("a");a.download="droidcard-score.png";a.href=url;a.style.display="none";document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1000);}
+  save();
   });
+ }
+ // Layout adapted from ishnad/automatic-osu-thumbnail-maker (1920x1080).
+ function drawThumbnail(x:CanvasRenderingContext2D,pfp:HTMLImageElement|null,flag:HTMLImageElement|null,title:string){
+  // Bowl-shaped frame: the player's flag, or the accent colour if there is none.
+  const k=frameScale/100;
+  const outside=(ry:number)=>{x.beginPath();x.rect(0,0,1920,1080);x.ellipse(960,0,935*k,ry*k,0,0,Math.PI*2);x.clip("evenodd");};
+  x.save();outside(888);
+  if(flag){const f=Math.max(1920/flag.width,1080/flag.height);x.drawImage(flag,960-flag.width*f/2,540-flag.height*f/2,flag.width*f,flag.height*f);}
+  else{x.fillStyle=accent;x.fillRect(0,0,1920,1080);}
+  // Darker rim around the opening.
+  x.beginPath();x.ellipse(960,0,935*k+30,933*k,0,0,Math.PI*2);x.fillStyle="rgba(0,0,0,.35)";x.fill();
+  x.restore();
+  x.save();const c=contentScale/100*Math.min(1,k);x.translate(960,0);x.scale(c,c);x.translate(-960,0);
+  const font=(size:number)=>`700 ${size}px "Trebuchet MS", Arial, sans-serif`;
+  const fit=(s:string,size:number,max:number)=>{x.font=font(size);const w=x.measureText(s).width;return w>max?Math.floor(size*max/w):size;};
+  const put=(s:string,a:number,b:number,size:number,align:CanvasTextAlign="center",col="#ffffff",max=1800)=>{
+   x.font=font(fit(s,size,max));x.textAlign=align;x.lineJoin="round";x.lineWidth=8;x.strokeStyle="#000000";x.strokeText(s,a,b);x.fillStyle=col;x.fillText(s,a,b);
+  };
+  put(title,960,150,140,"center","#ffffff",1100);
+  if(diff)put(`[${diff}]`,960,245,70,"center","#ffffff",960);
+  x.save();x.beginPath();x.arc(960,480,170,0,Math.PI*2);x.clip();
+  if(pfp){const z=Math.max(340/pfp.width,340/pfp.height);x.drawImage(pfp,960-pfp.width*z/2,480-pfp.height*z/2,pfp.width*z,pfp.height*z);}
+  else{x.fillStyle="#20242f";x.fillRect(790,310,340,340);put(player[0]||"?",960,540,170);}
+  x.restore();
+  // More than 4 mods are split into 2 or 3 rows so they stay readable.
+  const tokens=!modsKnown?[]:[...activeMods.filter(m=>m!=="CS"),...(hasCs?[`${csSpeed.toFixed(2)}x`]:[])];
+  const rowCount=tokens.length<=4?1:Math.min(3,Math.ceil(tokens.length/3));
+  const per=Math.ceil(tokens.length/rowCount);
+  const rows=tokens.length?Array.from({length:rowCount},(_,i)=>(i?"":"+")+tokens.slice(i*per,(i+1)*per).join("")):modsDisplay==="No Mod"?["NM"]:[];
+  if(visible.accuracy&&stats.accuracy)put(stats.accuracy,750,415,Math.round(115*statScale.accuracy/100),"right","#ffffff",600);
+  const base=[115,86,72][rowCount-1],maxW=rowCount>1?280:300;
+  const size=rows.length?Math.min(...rows.map(r=>fit(r,base,maxW))):base;
+  let modsWidth=0;
+  rows.forEach((r,i)=>{x.font=font(size);modsWidth=Math.max(modsWidth,x.measureText(r).width+28);put(r,750,(rowCount>1?535:580)+i*(size+6),size,"right");});
+  if(displayRank){x.save();x.shadowColor=rankColor;x.shadowBlur=28;put(displayRank[0],750-modsWidth,575,155,"right",rankColor);x.restore();}
+  if(visible.pp&&stats.pp){const n=Number(stats.pp.replace(/,/g,""));put(`${Number.isFinite(n)?Math.round(n):stats.pp}PP`,1170,415,Math.round(115*statScale.pp/100),"left","#ffffff",600);}
+  if(stars){put(stars,1170,580,115,"left");const w=x.measureText(stars).width;put("★",1180+w,580,120,"left","#ffd700");}
+  if(showFc)put("FC",50,270,240,"left","#ffd700");
+  put(player,960,790,100,"center","#ffffff",780);
+  x.restore();
+  // Whole flag in a corner, so emblems hidden by the opening are still visible.
+  if(flag&&showFlag){const h=170,w=Math.min(300,h*flag.width/flag.height),hh=w*flag.height/flag.width;x.save();x.shadowColor="rgba(0,0,0,.7)";x.shadowBlur=20;x.drawImage(flag,40,1040-hh,w,hh);x.restore();x.strokeStyle="#ffffff";x.lineWidth=4;x.strokeRect(40,1040-hh,w,hh);}
  }
  function exportPng(){
   const canvas=document.createElement("canvas");
@@ -500,6 +552,13 @@ console.log("[DroidCard] Hinai details:", details);
   <section className="intro"><div className="eyebrow"><Sparkles size={14}/> {language==="es"?"TARJETAS DE PUNTUACIÓN, REIMAGINADAS":"SCORE CARDS, REIMAGINED"}</div><h1>{language==="es"?"Tu resultado.":"Your score."} <span>{language==="es"?"Tu historia.":"Your story."}</span></h1><p>{language==="es"?"Una tarjeta inspirada en las pantallas de resultados de osu!droid: jugador, score y datos del beatmap en una sola composición.":"A card inspired by osu!droid result screens: player, score, and beatmap details in one composition."}</p></section>
   <div className="workspace">
    <section className="preview-panel"><div className="section-heading"><Eye size={18}/><h2>{language==="es"?"Vista previa":"Preview"}</h2><span className="live-tag">LIVE</span></div>
+    <div className="mode-grid" role="group" aria-label={language==="es"?"Estilo de tarjeta":"Card style"}>{(["classic","thumbnail"] as const).map(st=><button type="button" key={st} aria-pressed={cardStyle===st} className={cardStyle===st?"mode active":"mode"} onClick={()=>setCardStyle(st)}>{st==="classic"?(language==="es"?"Clásico":"Classic"):(language==="es"?"Miniatura":"Thumbnail")}</button>)}</div>
+    {cardStyle==="thumbnail"&&<label className="check-label"><input type="checkbox" checked={showFc} onChange={e=>setShowFc(e.target.checked)}/>{language==="es"?"Mostrar FC":"Show FC"}</label>}
+    {cardStyle==="thumbnail"&&<label className="check-label"><input type="checkbox" checked={showFlag} onChange={e=>setShowFlag(e.target.checked)}/>{language==="es"?"Mostrar bandera completa":"Show full flag"}</label>}
+    {cardStyle==="thumbnail"&&<>
+     <label className="range-label">{language==="es"?"Tamaño del contenido":"Content size"} <b>{contentScale}%</b><input type="range" min="50" max="120" step="1" value={contentScale} onChange={e=>setContentScale(+e.target.value)}/></label>
+     <label className="range-label">{language==="es"?"Tamaño de la abertura":"Opening size"} <b>{frameScale}%</b><input type="range" min="70" max="130" step="1" value={frameScale} onChange={e=>setFrameScale(+e.target.value)}/></label>
+    </>}
     <canvas
       ref={previewCanvasRef}
       className="score-preview-canvas"
@@ -654,6 +713,7 @@ console.log("[DroidCard] Hinai details:", details);
       <div className="stat-control-top"><label className="check-label"><input type="checkbox" checked={visible[k]} onChange={e=>setVisible(v=>({...v,[k]:e.target.checked}))}/>{labels[k]}</label><input className="stat-value" value={stats[k]} disabled={!visible[k]} onChange={e=>setStat(k,e.target.value)}/></div>
       <label className="stat-size">{language==="es"?"Tamaño":"Size"} <b>{statScale[k]}%</b><input type="range" min="70" max="200" step="5" value={statScale[k]} disabled={!visible[k]} onChange={e=>setStatScale(v=>({...v,[k]:+e.target.value}))}/></label>
      </div>)}
+     {cardStyle==="classic"&&<>
      <div className="bottom-position-editor">
       <h3>{language==="es"?"Posición de textos inferiores":"Bottom text positions"}</h3>
       {([
@@ -715,6 +775,7 @@ console.log("[DroidCard] Hinai details:", details);
        </div>
       )}
      </div>
+     </>}
     </div>
     <div className="field-group"><h3>{language==="es"?"Información del beatmap":"Beatmap information"}</h3><label>{language==="es"?"Estado del mapa":"Map status"}<select className="country-select" value={mapStatus} onChange={e=>setMapStatus(e.target.value)}><option value="">{language==="es"?"Seleccionar estado":"Select status"}</option>{statusOptions.map(st=><option key={st} value={st}>{st}</option>)}</select></label><div className="two-fields">{[[language==="es"?"Duración":"Length",length,setLength],["BPM",bpm,setBpm],[language==="es"?"Objetos":"Objects",objects,setObjects],["Estrellas",stars,setStars]].map(([l,v,s]:any)=><label key={l}>{l}<input value={v} onChange={e=>s(e.target.value)}/></label>)}</div><label>{language==="es"?"Fecha":"Date"}<input value={date} onChange={e=>setDate(e.target.value)}/></label></div>
     <div className="field-group"><h3>{language==="es"?"Fondo del beatmap":"Beatmap background"}</h3>
