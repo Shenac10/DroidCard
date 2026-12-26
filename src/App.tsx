@@ -504,7 +504,8 @@ console.log("[DroidCard] Hinai details:", details);
   const k=frameScale/100;
   const outside=(ry:number)=>{x.beginPath();x.rect(0,0,1920,1080);x.ellipse(960,0,935*k,ry*k,0,0,Math.PI*2);x.clip("evenodd");};
   x.save();outside(888);
-  if(flag){const f=Math.max(1920/flag.width,1080/flag.height);x.drawImage(flag,960-flag.width*f/2,540-flag.height*f/2,flag.width*f,flag.height*f);}
+  if(flag){const f=Math.max(1920/flag.width,1080/flag.height);x.save();x.filter="blur(12px)";const g=f*1.04;x.drawImage(flag,960-flag.width*g/2,540-flag.height*g/2,flag.width*g,flag.height*g);x.restore();
+   x.fillStyle="rgba(8,11,18,.45)";x.fillRect(0,0,1920,1080);}
   else{x.fillStyle=accent;x.fillRect(0,0,1920,1080);}
   // Darker rim around the opening.
   x.beginPath();x.ellipse(960,0,935*k+30,933*k,0,0,Math.PI*2);x.fillStyle="rgba(0,0,0,.35)";x.fill();
@@ -521,6 +522,7 @@ console.log("[DroidCard] Hinai details:", details);
   if(pfp){const z=Math.max(340/pfp.width,340/pfp.height);x.drawImage(pfp,960-pfp.width*z/2,480-pfp.height*z/2,pfp.width*z,pfp.height*z);}
   else{x.fillStyle="#20242f";x.fillRect(790,310,340,340);put(player[0]||"?",960,540,170);}
   x.restore();
+  x.beginPath();x.arc(960,480,170,0,Math.PI*2);x.lineWidth=10;x.strokeStyle="#ffffff";x.stroke();
   // More than 4 mods are split into 2 or 3 rows so they stay readable.
   const tokens=!modsKnown?[]:[...activeMods.filter(m=>m!=="CS"),...(hasCs?[`${csSpeed.toFixed(2)}x`]:[])];
   const rowCount=tokens.length<=4?1:Math.min(3,Math.ceil(tokens.length/3));
