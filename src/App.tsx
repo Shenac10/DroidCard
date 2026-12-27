@@ -657,13 +657,12 @@ console.log("[DroidCard] Hinai details:", details);
   if(adjustedBpm){const t=`${adjustedBpm} bpm`,size=fit(t,48,480),w=Math.max(340,width(t,size)+80);pill(955-w/2,172,w,80,"#0a0b0d");put(t,955,213,size,"#ffffff","center");}
   // White player band from the left edge, avatar on top of it.
   const name=fit(player,82,700);
-  const band=width(player,name)+430;
+  // With a flag, the band grows to hold the whole flag (never cropped or stretched) after the name.
+  const fh=92,fz=flag?Math.min(fh/flag.height,190/flag.width):0,fw=flag?flag.width*fz:0,flagH=flag?flag.height*fz:0;
+  const nameW=width(player,name),band=nameW+430+(flag?fw+10:0);
   x.fillStyle="#ffffff";x.beginPath();x.roundRect(0,288,band,126,[0,63,63,0]);x.fill();
-  // Optional country flag, washed into the white band so the name stays in front.
-  if(flag){const layer=document.createElement("canvas");layer.width=Math.ceil(band);layer.height=126;const g=layer.getContext("2d");
-   if(g){const z=Math.max(band/flag.width,126/flag.height);g.drawImage(flag,(band-flag.width*z)/2,(126-flag.height*z)/2,flag.width*z,flag.height*z);
-    const fade=g.createLinearGradient(0,0,band,0);fade.addColorStop(0,"rgba(0,0,0,.4)");fade.addColorStop(1,"rgba(0,0,0,.22)");g.globalCompositeOperation="destination-in";g.fillStyle=fade;g.fillRect(0,0,layer.width,126);
-    x.save();x.beginPath();x.roundRect(0,288,band,126,[0,63,63,0]);x.clip();x.drawImage(layer,0,288);x.restore();}}
+  if(flag){const fx=350+nameW+44,fy=351-flagH/2;x.save();x.globalAlpha=.85;x.beginPath();x.roundRect(fx,fy,fw,flagH,8);x.clip();x.drawImage(flag,fx,fy,fw,flagH);x.restore();
+   x.beginPath();x.roundRect(fx,fy,fw,flagH,8);x.lineWidth=2;x.strokeStyle="rgba(12,14,18,.18)";x.stroke();}
   x.save();x.beginPath();x.arc(202,352,104,0,Math.PI*2);x.clip();
   if(pfp){const z=Math.max(208/pfp.width,208/pfp.height);x.drawImage(pfp,202-pfp.width*z/2,352-pfp.height*z/2,pfp.width*z,pfp.height*z);}
   else{x.fillStyle="#20242f";x.fillRect(98,248,208,208);put(player[0]||"?",202,355,100,"#ffffff","center");}
