@@ -91,7 +91,7 @@ export default function App(){
  const drawVersionsRef=useRef(new WeakMap<HTMLCanvasElement,number>());
  const [cardStyle,setCardStyle]=useState<"classic"|"thumbnail"|"banner"|"cpol">("classic");
  const [showFc,setShowFc]=useState(false);
- const [mapCombo,setMapCombo]=useState(""),[fcPp,setFcPp]=useState(""),[mapRank,setMapRank]=useState("");
+ const [mapCombo,setMapCombo]=useState(""),[fcPp,setFcPp]=useState(""),[mapRank,setMapRank]=useState(""),[sliderBreaks,setSliderBreaks]=useState("");
  const [caption,setCaption]=useState("");
  const [modIcons,setModIcons]=useState<Record<string,string>>({});
  const [logoImage,setLogoImage]=useState("");
@@ -126,7 +126,8 @@ export default function App(){
  const modIndex=(m:string)=>{const i=modOptions.indexOf(m.toUpperCase());return i<0?modOptions.length:i;};
  const sortMods=(list:string[])=>[...list].sort((a,b)=>modIndex(a)-modIndex(b));
  const normalizedModText=mods.toUpperCase();
- const tokenMatches=normalizedModText.match(/[A-Z]{1,3}[0-9]?/g)||[];
+ // Known mods are read even without separators ("HDDT"); anything else stays as its own token.
+ const tokenMatches=normalizedModText.match(new RegExp(`${modOptions.join("|")}|[A-Z]{1,3}[0-9]?`,"g"))||[];
  const activeMods:string[]=sortMods(Array.from(new Set(tokenMatches)));
  const hasHd=activeMods.includes("HD");
  const baseRank=rank.trim().toUpperCase().replace(/^(SH|XH)$/,m=>m[0]);
@@ -255,6 +256,23 @@ const mapMetrics=[
  const shade=mode==="dark"||mode==="both"?dark/100:0;
  const bg={filter:mode==="blur"||mode==="both"?`blur(${blur}px)`:"none",backgroundImage:`linear-gradient(120deg,rgba(8,11,18,${shade+.2}),rgba(8,11,18,${shade+.38})),${bgImage?`url("${bgImage}")`:"radial-gradient(ellipse at 68% 22%,#e99c4b,transparent 35%),radial-gradient(ellipse at 38% 75%,#884d42,transparent 40%),linear-gradient(130deg,#263247,#62443e 55%,#17202d)"}`,backgroundSize:"cover",backgroundPosition:"center"};
  const setStat=(k:K,v:string)=>setStats(s=>({...s,[k]:v}));
+ // Map max combo and DPP if FC, filled in for imported scores (the fields stay editable).
+  useEffect(()=>{
+   if(!starSource)return;
+   const controller=new AbortController();
+   (async()=>{
+    const {calculateFcPp,getMapMaxCombo,fetchOsuFile}=await import("./droidStars");
+    let file=osuFiles.current.get(starSource.id);
+    if(!file){file=await fetchOsuFile(starSource.id,controller.signal);osuFiles.current.set(starSource.id,file);}
+    if(controller.signal.aborted)return;
+    setMapCombo(String(getMapMaxCombo(file)));
+    const hits={n300:Number(stats.count300),n100:Number(stats.count100),n50:Number(stats.count50),nmiss:Number(stats.miss)};
+    // Without the score's mods or hit counts the value would be wrong, so it is left empty.
+    const known=modsKnown&&Object.values(hits).every(Number.isFinite)&&hits.n300+hits.n100+hits.n50+hits.nmiss>0;
+    setFcPp(known?calculateFcPp(file,droidModKey?droidModKey.split(","):[],droidSpeed,hits).toFixed(2):"");
+   })().catch(error=>{if(!controller.signal.aborted)console.warn("[DroidCard] FC:",error);});
+   return()=>controller.abort();
+  },[starSource,droidModKey,droidSpeed,modsKnown,stats.count300,stats.count100,stats.count50,stats.miss]);
  const [apiQuery,setApiQuery]=useState("");
  const [apiProfile,setApiProfile]=useState<OsuDroidProfile|null>(null);
  const [historyCollapsed,setHistoryCollapsed]=useState(false);
@@ -379,6 +397,10 @@ const mapMetrics=[
   setRank(normalizeRank(score.mark));
   setModsKnown(false);
   setMods("");
+  setStarSource(null);
+  setMapCombo("");
+  setFcPp("");
+  setSliderBreaks("");
   setMap(score.filename);
   setDate(score.date ? new Date(score.date*1000).toLocaleDateString("es-CO") : "");
   setStats(previous=>({
@@ -478,6 +500,8 @@ console.log("[DroidCard] Hinai details:", details);
    const message=error instanceof Error?error.message:"Error desconocido";
    setDifficulty({cs:"",ar:"",od:"",hp:""});
    setStarSource(null);
+   setMapCombo("");
+   setFcPp("");
    setApiError(language==="es"?`Puntuación importada, pero no se pudieron cargar los datos del beatmap: ${message}`:`Score imported, but beatmap data could not be loaded: ${message}`);
   }finally{
    setApiLoading(false);
@@ -622,15 +646,23 @@ console.log("[DroidCard] Hinai details:", details);
   const box=(a:number,b:number,w:number,h:number,r:number|number[],fill:string,stroke="")=>{x.beginPath();x.roundRect(X(a),Y(b),X(w),Y(h),r);x.fillStyle=fill;x.save();if(stroke)drop(16,8);x.fill();x.restore();if(stroke){x.lineWidth=6;x.strokeStyle=stroke;x.stroke();}};
   const short=(v:string)=>{const n=Number(v.replace(/[,x]/gi,""));return Number.isFinite(n)&&n>=1000?`${+(n/1000).toFixed(1)}K`:v.replace(/x$/i,"");};
   const round=(v:string)=>{const n=Number(v.replace(/,/g,""));return Number.isFinite(n)?String(Math.round(n)):v;};
-  // Panel colours follow the average hue of the map background.
-  let hue=199;
-  if(bg){const c=document.createElement("canvas");c.width=c.height=1;const g=c.getContext("2d");if(g){g.drawImage(bg,0,0,1,1);const [r,gr,b]=g.getImageData(0,0,1,1).data,max=Math.max(r,gr,b),d=max-Math.min(r,gr,b);if(d>8)hue=Math.round((60*(max===r?(gr-b)/d:max===gr?(b-r)/d+2:(r-gr)/d+4)+360)%360);}}
-  const line=`hsl(${hue},65%,30%)`,dark=`hsl(${hue},65%,10%)`,accentHue=`hsl(${hue},85%,66%)`;
-  const isFc=Number(stats.miss)===0&&stats.miss!=="";
-  box(0,296,1488,524,0,`hsla(${hue},45%,6%,.9)`);box(8,296,1472,6,3,line);
-  // Misses (or FC), stars tab and PP.
+  // Panel colours follow the map background: colourful pixels weigh more, and a grey map gives grey panels.
+  let hue=199,colour=1;
+  if(bg){const c=document.createElement("canvas");c.width=c.height=48;const g=c.getContext("2d");if(g){g.drawImage(bg,0,0,48,48);const data=g.getImageData(0,0,48,48).data;let hx=0,hy=0,sum=0;
+   for(let i=0;i<data.length;i+=4){const r=data[i],gr=data[i+1],b=data[i+2],max=Math.max(r,gr,b),d=max-Math.min(r,gr,b);if(!d)continue;const h=60*(max===r?(gr-b)/d:max===gr?(b-r)/d+2:(r-gr)/d+4)*Math.PI/180,w=(d/255)**2;hx+=Math.cos(h)*w;hy+=Math.sin(h)*w;sum+=d/255;}
+   if(hx||hy)hue=Math.round((Math.atan2(hy,hx)*180/Math.PI+360)%360);colour=Math.min(1,sum/(48*48)/.18);}}
+  const tint=(v:number)=>Math.round(v*colour);
+  const line=`hsl(${hue},${tint(65)}%,${colour<.35?55:36}%)`,dark=`hsl(${hue},${tint(65)}%,10%)`,accentHue=`hsl(${hue},${Math.max(45,tint(85))}%,66%)`;
+  const sb=Math.max(0,Math.floor(Number(sliderBreaks)||0));
+  const isFc=Number(stats.miss)===0&&stats.miss!==""&&!sb;
+  box(0,296,1488,524,0,`hsla(${hue},${tint(45)}%,6%,.9)`);box(8,296,1472,6,3,line);
+  // Misses, slider breaks (or FC), stars tab and PP.
+  const bigCount=(n:string,unit:string,b:number,size:number,max:number,col:string)=>{const f=fit(n,size,X(max),700);put(n,56,b,f,col,"left",700,true);x.font=font(f,700);put(unit,56+x.measureText(n).width/1.29+4,b+f*.06,f*.63,col,"left",700,true);};
+  const missed=visible.miss&&Number(stats.miss)>0;
   if(isFc||showFc){put("FC",60,150,280,"#ffb547","left",700,true);}
-  else if(visible.miss&&stats.miss){const size=fit(stats.miss,292,X(270),700);put(stats.miss,56,150,size,"#ff3358","left",700,true);x.font=font(size,700);put("x",56+x.measureText(stats.miss).width/1.29+4,167,size*.63,"#ff3358","left",700,true);}
+  else if(sb&&missed){bigCount(stats.miss,"x",72,150,200,"#ff3358");bigCount(String(sb),"xSB",192,150,200,"#c3cad8");}
+  else if(sb){bigCount(String(sb),"xSB",140,210,190,"#c3cad8");}
+  else if(visible.miss&&stats.miss){bigCount(stats.miss,"x",150,292,270,"#ff3358");}
   // Tab icon and star colour follow the map status.
   const [tab,starCol,icon]=({Loved:["#c24f86","#ff7ec0","heart"],Approved:["#4f9a55","#8ee67a","check"],Qualified:["#3c9488","#62e6cf","check"],Pending:["#b07a35","#ffc35c","clock"],Graveyard:["#5c6066","#c3c7cd","cross"]} as Record<string,string[]>)[mapStatus]??["#4a8fb0","#6cbce6","chevrons"];
   if(stars){x.save();x.shadowColor="rgba(0,0,0,.25)";x.shadowBlur=8;x.shadowOffsetY=3;x.fillStyle=tab;x.beginPath();x.moveTo(X(522),0);x.lineTo(X(660),0);x.quadraticCurveTo(X(640),Y(4),X(637),Y(30));x.lineTo(X(635),Y(62));x.bezierCurveTo(X(632),Y(116),X(550),Y(116),X(547),Y(62));x.lineTo(X(545),Y(30));x.quadraticCurveTo(X(542),Y(4),X(522),0);x.fill();x.restore();
@@ -643,13 +675,13 @@ console.log("[DroidCard] Hinai details:", details);
     x.stroke();}
    x.restore();
    put(stars,662,71,fit(stars,132,X(300),700),starCol,"left",700,true);}
-  if(visible.pp&&stats.pp){const t=`${round(stats.pp)}pp`;put(t,1426,128,fit(t,164,X(455),600),"#ffffff","right",600,true);}
-  if(fcPp&&!isFc&&!showFc){const t=`${round(fcPp)}pp`;put(t,1426,222,fit(t,80,X(330),600),"#ffc04d","right",600,true);}
+  if(visible.pp&&stats.pp){const t=`${round(stats.pp)}PP`;put(t,1426,128,fit(t,164,X(455),600),"#ffffff","right",600,true);}
+  if(fcPp&&!isFc&&!showFc){const t=`${round(fcPp)}PP`;put(t,1426,222,fit(t,80,X(330),600),"#ffc04d","right",600,true);}
   // Combo, difficulty and BPM pills on the divider.
   const full=stats.combo.replace(/[,x\s]/gi,"").replace(/\B(?=(\d{3})+(?!\d))/g," ");
   const combo=!visible.combo||!stats.combo?"":isFc||showFc?`${full}x`:mapCombo?`${short(stats.combo)} / ${short(mapCombo)}x`:`${full}x`;
   if(combo){box(50,267,322,81,50,dark,line);put(combo,211,308,fit(combo,60,X(290)),"#ffffff");}
-  if(diff){const label=`[${diff}]`,size=fit(label,56,X(540));x.font=font(size);const w=Math.min(590,Math.max(320,x.measureText(label).width/1.29+70));box(735-w/2,265,w,86,12,dark,line);put(label,735,308,size);}
+  if(diff){const label=diff,size=fit(label,56,X(540));x.font=font(size);const w=Math.min(590,Math.max(320,x.measureText(label).width/1.29+70));box(735-w/2,265,w,86,12,dark,line);put(label,735,308,size);}
   if(adjustedBpm){const t=`${adjustedBpm}bpm`;box(1173,267,264,81,50,dark,line);put(t,1305,308,fit(t,62,X(236)));}
   put(title,735,408,fit(title,88,X(1180),700),"#ffffff","center",700);
   // Rank, accuracy and map position.
@@ -669,7 +701,7 @@ console.log("[DroidCard] Hinai details:", details);
   x.restore();
   if(flag){const fw=X(96),fh=fw/1.5,fx=X(735)-fw/2,fy=Y(655)-fh/2;x.save();drop(14,7);x.fillStyle="#ffffff";x.beginPath();x.roundRect(fx,fy,fw,fh,10);x.fill();x.restore();x.save();x.beginPath();x.roundRect(fx,fy,fw,fh,10);x.clip();x.drawImage(flag,fx,fy,fw,fh);x.restore();}
   // Name box and mod badges.
-  x.save();drop(16,8);box(864,471,584,95,18,`hsl(${hue},50%,13%)`);x.restore();box(864,471,9,95,[18,0,0,18],line);put(player,894,519,fit(player,84,X(530)),"#ffffff","left");
+  x.save();drop(16,8);box(864,471,584,95,18,`hsl(${hue},${tint(50)}%,${colour<.35?18:14}%)`);x.restore();box(864,471,9,95,[18,0,0,18],line);put(player,894,519,fit(player,84,X(530)),"#ffffff","left");
   const mods=!modsKnown?[]:[...activeMods.filter(m=>m!=="CS"),...(hasCs?[`${csSpeed.toFixed(2)}x`]:[])];
   const shown=mods.length?mods:modsDisplay==="No Mod"?["NM"]:[];
   const bw=Math.min(98,590/(shown.length||1));
@@ -681,7 +713,7 @@ console.log("[DroidCard] Hinai details:", details);
    const z=Math.min(3,X(bw-12)/24);x.save();x.translate(X(left+bw/2)-12*z,Y(618.5)-12*z);x.scale(z,z);x.strokeStyle=ink;x.lineWidth=2.4;x.lineCap="round";x.lineJoin="round";x.stroke(new Path2D(modPaths[m]));x.restore();});
   // Bottom caption; words between *asterisks* take the accent colour.
   if(caption.trim()){const parts=caption.split("*").map((t,i)=>({t,on:i%2===1}));const full=parts.map(p=>p.t).join("");const size=fit(full,82,1300,600);x.font=font(size);let at=735-x.measureText(full).width/2/1.29;
-   for(const p of parts){if(!p.t)continue;x.font=font(size);const w=x.measureText(p.t).width/1.29;put(p.t,at,728,size,p.on?accentHue:"#ffffff","left",600,p.on);at+=w;}}
+   for(const p of parts){if(!p.t)continue;x.font=font(size);const w=x.measureText(p.t).width/1.29;put(p.t,at,746,size,p.on?accentHue:"#ffffff","left",600,p.on);at+=w;}}
   // Your own logo where the reference shows a platform icon.
   if(logo){const z=Math.min(X(118)/logo.width,Y(104)/logo.height);x.drawImage(logo,X(28),Y(786)-logo.height*z,logo.width*z,logo.height*z);}
  }
@@ -787,7 +819,7 @@ console.log("[DroidCard] Hinai details:", details);
     <div className="mode-grid" style={{gridTemplateColumns:"repeat(4,1fr)"}} role="group" aria-label={language==="es"?"Estilo de tarjeta":"Card style"}>{(["classic","thumbnail","banner","cpol"] as const).map(st=><button type="button" key={st} aria-pressed={cardStyle===st} className={cardStyle===st?"mode active":"mode"} onClick={()=>setCardStyle(st)}>{st==="classic"?(language==="es"?"Clásico":"Classic"):st==="thumbnail"?(language==="es"?"Miniatura":"Thumbnail"):st==="banner"?"Banner":"cpol"}</button>)}</div>
     {cardStyle!=="classic"&&<label className="check-label"><input type="checkbox" checked={showFc} onChange={e=>setShowFc(e.target.checked)}/>{language==="es"?"Mostrar FC":"Show FC"}</label>}
     {cardStyle==="thumbnail"&&<label className="check-label"><input type="checkbox" checked={showFlag} onChange={e=>setShowFlag(e.target.checked)}/>{language==="es"?"Mostrar bandera completa":"Show full flag"}</label>}
-    {cardStyle==="cpol"&&([["Combo máximo del mapa","Map max combo",mapCombo,setMapCombo],["PP si fuera FC","PP if FC",fcPp,setFcPp],["Puesto en el mapa (#)","Map rank (#)",mapRank,setMapRank]] as const).map(([es,en,val,set])=><label className="check-label" key={en}>{language==="es"?es:en}<input type="text" inputMode="numeric" value={val} onChange={e=>set(e.target.value)}/></label>)}
+    {cardStyle==="cpol"&&([["Combo máximo del mapa","Map max combo",mapCombo,setMapCombo],["PP si fuera FC","PP if FC",fcPp,setFcPp],["Slider breaks (SB)","Slider breaks (SB)",sliderBreaks,setSliderBreaks],["Puesto en el mapa (#)","Map rank (#)",mapRank,setMapRank]] as const).map(([es,en,val,set])=><label className="check-label" key={en}>{language==="es"?es:en}<input type="text" inputMode="numeric" value={val} onChange={e=>set(e.target.value)}/></label>)}
     {cardStyle==="cpol"&&<label className="check-label">{language==="es"?"Frase inferior (*palabra* = color)":"Bottom caption (*word* = colour)"}<input type="text" value={caption} placeholder="New *Top* Play | 1st *FC*" onChange={e=>setCaption(e.target.value)}/></label>}
     {cardStyle==="cpol"&&<label className="check-label">{language==="es"?"Tus iconos de mods (hd.png, selection-mod-hidden.png…)":"Your mod icons (hd.png, selection-mod-hidden.png…)"}<input type="file" multiple accept="image/*" onChange={e=>{for(const f of Array.from(e.target.files??[])){const name=f.name.toLowerCase().replace(/\.[a-z]+$/,"").replace(/@2x$/,"").replace(/^selection-mod-/,"");const key=modFileNames[name]??name.toUpperCase();const r=new FileReader();r.onload=()=>setModIcons(prev=>({...prev,[key]:String(r.result)}));r.readAsDataURL(f);}}}/></label>}
     {cardStyle==="banner"&&<label className="check-label"><input type="checkbox" checked={showBannerFlag} onChange={e=>setShowBannerFlag(e.target.checked)}/>{language==="es"?"Bandera del país detrás del jugador":"Country flag behind the player"}</label>}
