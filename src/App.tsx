@@ -617,7 +617,7 @@ console.log("[DroidCard] Hinai details:", details);
   const font=(size:number,weight=600)=>`${weight} ${size}px Nunito, "Trebuchet MS", sans-serif`;
   const fit=(t:string,size:number,max:number,weight=600)=>{x.font=font(size,weight);const w=x.measureText(t).width;return w>max?Math.floor(size*max/w):size;};
   const drop=(blur=10,dy=6)=>{x.shadowColor="rgba(0,0,0,.6)";x.shadowBlur=blur;x.shadowOffsetY=dy;};
-  const put=(t:string,a:number,b:number,size:number,col="#ffffff",align:CanvasTextAlign="center",weight=600,glow=false)=>{x.save();x.font=font(size,weight);x.textAlign=align;x.textBaseline="middle";x.fillStyle=col;drop(10,6);x.fillText(t,X(a),Y(b));if(glow){x.shadowColor=col;x.shadowBlur=30;x.shadowOffsetY=0;x.globalAlpha=.9;x.fillText(t,X(a),Y(b));}x.restore();};
+  const put=(t:string,a:number,b:number,size:number,col="#ffffff",align:CanvasTextAlign="center",weight=600,glow=false)=>{x.save();x.font=font(size,weight);x.textAlign=align;x.textBaseline="middle";x.fillStyle=col;drop(10,6);x.fillText(t,X(a),Y(b));if(glow){x.shadowColor=col;x.shadowBlur=14;x.shadowOffsetY=0;x.globalAlpha=.35;x.fillText(t,X(a),Y(b));}x.restore();};
   const box=(a:number,b:number,w:number,h:number,r:number|number[],fill:string,stroke="")=>{x.beginPath();x.roundRect(X(a),Y(b),X(w),Y(h),r);x.fillStyle=fill;x.save();if(stroke)drop(16,8);x.fill();x.restore();if(stroke){x.lineWidth=6;x.strokeStyle=stroke;x.stroke();}};
   const short=(v:string)=>{const n=Number(v.replace(/[,x]/gi,""));return Number.isFinite(n)&&n>=1000?`${+(n/1000).toFixed(1)}K`:v.replace(/x$/i,"");};
   const round=(v:string)=>{const n=Number(v.replace(/,/g,""));return Number.isFinite(n)?String(Math.round(n)):v;};
@@ -632,8 +632,8 @@ console.log("[DroidCard] Hinai details:", details);
   else if(visible.miss&&stats.miss){const size=fit(stats.miss,292,X(270),700);put(stats.miss,56,150,size,"#ff3358","left",700,true);x.font=font(size,700);put("x",56+x.measureText(stats.miss).width/1.29+4,167,size*.63,"#ff3358","left",700,true);}
   // Tab icon and star colour follow the map status.
   const [tab,starCol,icon]=({Loved:["#c24f86","#ff7ec0","heart"],Approved:["#4f9a55","#8ee67a","check"],Qualified:["#3c9488","#62e6cf","check"],Pending:["#b07a35","#ffc35c","clock"],Graveyard:["#5c6066","#c3c7cd","cross"]} as Record<string,string[]>)[mapStatus]??["#4a8fb0","#6cbce6","chevrons"];
-  if(stars){x.save();drop(18,8);x.fillStyle=tab;x.beginPath();x.moveTo(X(522),0);x.lineTo(X(660),0);x.quadraticCurveTo(X(640),Y(4),X(637),Y(30));x.lineTo(X(635),Y(62));x.bezierCurveTo(X(632),Y(116),X(550),Y(116),X(547),Y(62));x.lineTo(X(545),Y(30));x.quadraticCurveTo(X(542),Y(4),X(522),0);x.fill();x.restore();
-   const cx=X(591),cy=Y(51),offY=({chevrons:4.5,check:2,heart:-3} as Record<string,number>)[icon]??0;x.save();x.translate(cx,cy-offY);drop(8,5);x.strokeStyle=x.fillStyle="#ffffff";x.lineWidth=11;x.lineCap="round";x.lineJoin="round";x.beginPath();
+  if(stars){x.save();x.shadowColor="rgba(0,0,0,.25)";x.shadowBlur=8;x.shadowOffsetY=3;x.fillStyle=tab;x.beginPath();x.moveTo(X(522),0);x.lineTo(X(660),0);x.quadraticCurveTo(X(640),Y(4),X(637),Y(30));x.lineTo(X(635),Y(62));x.bezierCurveTo(X(632),Y(116),X(550),Y(116),X(547),Y(62));x.lineTo(X(545),Y(30));x.quadraticCurveTo(X(542),Y(4),X(522),0);x.fill();x.restore();
+   const cx=X(591),cy=Y(51),offY=({chevrons:4.5,check:2,heart:-3} as Record<string,number>)[icon]??0;x.save();x.translate(cx,cy-offY);x.strokeStyle=x.fillStyle="#ffffff";x.lineWidth=11;x.lineCap="round";x.lineJoin="round";x.beginPath();
    if(icon==="heart"){x.moveTo(0,32);x.bezierCurveTo(-55,-4,-30,-48,0,-18);x.bezierCurveTo(30,-48,55,-4,0,32);x.fill();}
    else{if(icon==="chevrons")for(const dy of [-20,8]){x.moveTo(-23,dy+21);x.lineTo(0,dy);x.lineTo(23,dy+21);}
     else if(icon==="check"){x.moveTo(-26,2);x.lineTo(-7,22);x.lineTo(28,-18);}
@@ -696,7 +696,7 @@ console.log("[DroidCard] Hinai details:", details);
   // White player band from the left edge, avatar on top of it.
   const name=fit(player,82,700);
   // With a flag, the band grows to hold the whole flag (never cropped or stretched) after the name.
-  const fh=92,fz=flag?Math.min(fh/flag.height,190/flag.width):0,fw=flag?flag.width*fz:0,flagH=flag?flag.height*fz:0;
+  const fh=64,fz=flag?Math.min(fh/flag.height,104/flag.width):0,fw=flag?flag.width*fz:0,flagH=flag?flag.height*fz:0;
   const nameW=width(player,name),band=nameW+430+(flag?fw+10:0);
   x.fillStyle="#ffffff";x.beginPath();x.roundRect(0,288,band,126,[0,63,63,0]);x.fill();
   if(flag){const fx=350+nameW+44,fy=351-flagH/2;x.save();x.beginPath();x.roundRect(fx,fy,fw,flagH,8);x.clip();x.drawImage(flag,fx,fy,fw,flagH);x.restore();
