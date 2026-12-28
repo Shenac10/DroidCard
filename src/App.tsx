@@ -81,7 +81,8 @@ const cpolIcons:Record<string,string>={
 };
 let bannerFont:Promise<unknown>|null=null;
 function loadBannerFont(){
- bannerFont??=new Promise<void>(done=>{const l=document.createElement("link");l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family=Quicksand:wght@700&family=Nunito:wght@400;600;700&display=swap";l.onload=()=>Promise.all(["700 100px Quicksand","400 100px Nunito","600 100px Nunito","700 100px Nunito"].map(f=>document.fonts.load(f))).then(()=>done(),()=>done());l.onerror=()=>done();document.head.appendChild(l);setTimeout(done,4000);});
+ // The fonts ship with the site (see main.tsx); wait for them before drawing on the canvas.
+ bannerFont??=Promise.all(["700 100px Quicksand","400 100px Nunito","600 100px Nunito","700 100px Nunito"].map(f=>document.fonts.load(f))).catch(()=>{});
  return bannerFont;
 }
 export default function App(){
@@ -616,8 +617,8 @@ console.log("[DroidCard] Hinai details:", details);
   const X=(v:number)=>v*1.29,Y=(v:number)=>v*1.317;
   const font=(size:number,weight=600)=>`${weight} ${size}px Nunito, "Trebuchet MS", sans-serif`;
   const fit=(t:string,size:number,max:number,weight=600)=>{x.font=font(size,weight);const w=x.measureText(t).width;return w>max?Math.floor(size*max/w):size;};
-  const drop=(blur=10,dy=6)=>{x.shadowColor="rgba(0,0,0,.6)";x.shadowBlur=blur;x.shadowOffsetY=dy;};
-  const put=(t:string,a:number,b:number,size:number,col="#ffffff",align:CanvasTextAlign="center",weight=600,glow=false)=>{x.save();x.font=font(size,weight);x.textAlign=align;x.textBaseline="middle";x.fillStyle=col;drop(10,6);x.fillText(t,X(a),Y(b));if(glow){x.shadowColor=col;x.shadowBlur=14;x.shadowOffsetY=0;x.globalAlpha=.35;x.fillText(t,X(a),Y(b));}x.restore();};
+  const drop=(blur=10,dy=6)=>{x.shadowColor="rgba(0,0,0,.5)";x.shadowBlur=blur;x.shadowOffsetY=dy;};
+  const put=(t:string,a:number,b:number,size:number,col="#ffffff",align:CanvasTextAlign="center",weight=600,glow=false)=>{x.save();x.font=font(size,weight);x.textAlign=align;x.textBaseline="middle";x.fillStyle=col;drop(8,4);x.fillText(t,X(a),Y(b));if(glow){x.shadowColor=col;x.shadowBlur=28;x.shadowOffsetY=0;x.globalAlpha=.65;x.fillText(t,X(a),Y(b));}x.restore();};
   const box=(a:number,b:number,w:number,h:number,r:number|number[],fill:string,stroke="")=>{x.beginPath();x.roundRect(X(a),Y(b),X(w),Y(h),r);x.fillStyle=fill;x.save();if(stroke)drop(16,8);x.fill();x.restore();if(stroke){x.lineWidth=6;x.strokeStyle=stroke;x.stroke();}};
   const short=(v:string)=>{const n=Number(v.replace(/[,x]/gi,""));return Number.isFinite(n)&&n>=1000?`${+(n/1000).toFixed(1)}K`:v.replace(/x$/i,"");};
   const round=(v:string)=>{const n=Number(v.replace(/,/g,""));return Number.isFinite(n)?String(Math.round(n)):v;};
@@ -654,7 +655,9 @@ console.log("[DroidCard] Hinai details:", details);
   // Rank, accuracy and map position.
   if(displayRank){const base=baseRank==="SS"?"X":baseRank,shown=base.charAt(0),silver=(shown==="X"||shown==="S")&&(hasHd||activeMods.includes("FL")||/H$/.test(rank.trim().toUpperCase()));
    const col=silver?"#c7d0e0":({X:"#f5d547",S:"#f5c94a",A:"#5fe35f",B:"#4fa8ff",C:"#cf6bff",D:"#ff4d5e"} as Record<string,string>)[shown]??"#ffffff";
-   put(shown,182,552,315,col,"center",400,true);}
+   put(shown,182,552,315,col,"center",400,true);
+   // Extra halo around the rank letter.
+   x.save();x.font=font(315,400);x.textAlign="center";x.textBaseline="middle";x.fillStyle=x.shadowColor=col;x.shadowBlur=60;x.fillText(shown,X(182),Y(552));x.restore();}
   if(visible.accuracy&&stats.accuracy)put(stats.accuracy,604,518,fit(stats.accuracy,80,X(250),400),"#ffffff","right",400);
   if(mapRank){const n=mapRank.replace(/^#/,""),col=n==="1"?"#ffd45c":n==="2"?"#a9d4ee":n==="3"?"#e89a5b":"#3fdc9a";put(`#${n}`,604,617,72,col,"right",400,true);}
   // Avatar with the flag overlapping its lower edge.
