@@ -1,3 +1,5 @@
+import { getStarRating, toHinaiMods } from "./api/hinaiStars";
+import { applyDroidMods, getTrackRate } from "./droidStats";
 import { useEffect, useRef, useState } from "react";
 import {
   getProfileByUid,
@@ -204,9 +206,39 @@ export default function App(){
   setCenterTextPosition(prev=>({...prev,[key]:{...prev[key],[target]:{...defaultBottomPosition[target]}}}));
  };
  const [length,setLength]=useState(""),[bpm,setBpm]=useState(""),[objects,setObjects]=useState(""),[stars,setStars]=useState(""),[date,setDate]=useState("");
-  const adjustedBpm=hasCs?bpm.replace(/\d+(?:\.\d+)?/g,n=>String(Math.round(Number(n)*csSpeed*100)/100)):bpm;
+  const trackRate=getTrackRate(activeMods,hasCs?csSpeed:1);
+  const adjustedBpm=trackRate!==1?bpm.replace(/\d+(?:\.\d+)?/g,n=>String(Math.round(Number(n)*trackRate*100)/100)):bpm;
+  const [difficulty,setDifficulty]=useState({cs:"",ar:"",od:"",hp:""});
+  const moddedDifficulty=applyDroidMods(difficulty,activeMods,trackRate);
+  const [starSource,setStarSource]=useState<{id:number;base:string}|null>(null);
+  const starMods=toHinaiMods(activeMods);
+  const [starMode,setStarMode]=useState<"droid"|"std">("droid");
+  const osuFiles=useRef(new Map<number,string>());
+  const droidModKey=activeMods.filter(m=>m!=="CS").join(",");
+  const droidSpeed=hasCs?csSpeed:1;
+  useEffect(()=>{
+   if(!starSource)return;
+   const controller=new AbortController();
+   const fail=()=>{if(controller.signal.aborted)return;setStars(starSource.base);setApiError(language==="es"?"No se pudieron calcular las estrellas; se muestran las de osu! PC sin mods.":"Could not calculate stars; showing the no-mod osu! PC value.");};
+   setApiError("");
+   if(starMode==="std"){
+    setStars(starSource.base);
+    if(starMods)getStarRating(starSource.id,starMods,controller.signal)
+     .then(value=>{if(!controller.signal.aborted)setStars(value.toFixed(2));}).catch(fail);
+   }else{
+    setStars("");
+    (async()=>{
+     const {calculateDroidStars,fetchOsuFile}=await import("./droidStars");
+     let file=osuFiles.current.get(starSource.id);
+     if(!file){file=await fetchOsuFile(starSource.id,controller.signal);osuFiles.current.set(starSource.id,file);}
+     if(controller.signal.aborted)return;
+     setStars(calculateDroidStars(file,droidModKey?droidModKey.split(","):[],droidSpeed).toFixed(2));
+    })().catch(fail);
+   }
+   return()=>controller.abort();
+  },[starSource,starMode,starMods,droidModKey,droidSpeed,language]);
  const originalSeconds=parseLenSec(length);
- const adjustedSeconds=hasCs&&originalSeconds>0?Math.round(originalSeconds/csSpeed):originalSeconds;
+ const adjustedSeconds=originalSeconds>0?Math.round(originalSeconds/trackRate):originalSeconds;
  const adjustedLength=length&&originalSeconds>0?`${Math.floor(adjustedSeconds/60)}:${String(adjustedSeconds%60).padStart(2,"0")}`:length;
 
 const mapMetrics=[
@@ -414,6 +446,8 @@ console.log("[DroidCard] Hinai details:", details);
    setSelectedDiffId(playedDiffId);
 
    setDiff(beatmap.version||"");
+   const asText=(v?:number)=>v==null?"":String(v);
+   setDifficulty({cs:asText(beatmap.cs),ar:asText(beatmap.ar),od:asText(beatmap.accuracy),hp:asText(beatmap.drain)});
 
    const rawStatus=(beatmap.status||details.status||lookup.beatmapset.status||"ranked").toLowerCase();
    const statusLabel=rawStatus.charAt(0).toUpperCase()+rawStatus.slice(1);
@@ -438,9 +472,11 @@ console.log("[DroidCard] Hinai details:", details);
    }
 
    setObjects(beatmap.total_objects==null?"":String(beatmap.total_objects));
-   setStars(beatmap.difficulty_rating==null?"":Number(beatmap.difficulty_rating).toFixed(2));
+   setStarSource({id:beatmap.id,base:beatmap.difficulty_rating==null?"":Number(beatmap.difficulty_rating).toFixed(2)});
   }catch(error){
    const message=error instanceof Error?error.message:"Error desconocido";
+   setDifficulty({cs:"",ar:"",od:"",hp:""});
+   setStarSource(null);
    setApiError(language==="es"?`Puntuación importada, pero no se pudieron cargar los datos del beatmap: ${message}`:`Score imported, but beatmap data could not be loaded: ${message}`);
   }finally{
    setApiLoading(false);
@@ -580,8 +616,9 @@ console.log("[DroidCard] Hinai details:", details);
   const X=(v:number)=>v*1.29,Y=(v:number)=>v*1.317;
   const font=(size:number,weight=600)=>`${weight} ${size}px Nunito, "Trebuchet MS", sans-serif`;
   const fit=(t:string,size:number,max:number,weight=600)=>{x.font=font(size,weight);const w=x.measureText(t).width;return w>max?Math.floor(size*max/w):size;};
-  const put=(t:string,a:number,b:number,size:number,col="#ffffff",align:CanvasTextAlign="center",weight=600,glow="",blur=0)=>{x.save();x.font=font(size,weight);x.textAlign=align;x.textBaseline="middle";x.shadowColor=glow||"rgba(0,0,0,.7)";x.shadowBlur=glow?blur:5;x.shadowOffsetY=glow?0:4;x.fillStyle=col;x.fillText(t,X(a),Y(b));x.restore();};
-  const box=(a:number,b:number,w:number,h:number,r:number|number[],fill:string,stroke="")=>{x.beginPath();x.roundRect(X(a),Y(b),X(w),Y(h),r);x.fillStyle=fill;x.fill();if(stroke){x.lineWidth=6;x.strokeStyle=stroke;x.stroke();}};
+  const drop=(blur=10,dy=6)=>{x.shadowColor="rgba(0,0,0,.6)";x.shadowBlur=blur;x.shadowOffsetY=dy;};
+  const put=(t:string,a:number,b:number,size:number,col="#ffffff",align:CanvasTextAlign="center",weight=600,glow=false)=>{x.save();x.font=font(size,weight);x.textAlign=align;x.textBaseline="middle";x.fillStyle=col;drop(10,6);x.fillText(t,X(a),Y(b));if(glow){x.shadowColor=col;x.shadowBlur=30;x.shadowOffsetY=0;x.globalAlpha=.9;x.fillText(t,X(a),Y(b));}x.restore();};
+  const box=(a:number,b:number,w:number,h:number,r:number|number[],fill:string,stroke="")=>{x.beginPath();x.roundRect(X(a),Y(b),X(w),Y(h),r);x.fillStyle=fill;x.save();if(stroke)drop(16,8);x.fill();x.restore();if(stroke){x.lineWidth=6;x.strokeStyle=stroke;x.stroke();}};
   const short=(v:string)=>{const n=Number(v.replace(/[,x]/gi,""));return Number.isFinite(n)&&n>=1000?`${+(n/1000).toFixed(1)}K`:v.replace(/x$/i,"");};
   const round=(v:string)=>{const n=Number(v.replace(/,/g,""));return Number.isFinite(n)?String(Math.round(n)):v;};
   // Panel colours follow the average hue of the map background.
@@ -591,12 +628,12 @@ console.log("[DroidCard] Hinai details:", details);
   const isFc=Number(stats.miss)===0&&stats.miss!=="";
   box(0,296,1488,524,0,`hsla(${hue},45%,6%,.9)`);box(8,296,1472,6,3,line);
   // Misses (or FC), stars tab and PP.
-  if(isFc||showFc){put("FC",48,142,235,"#ffb547","left",700,"#ff9d1f",45);}
-  else if(visible.miss&&stats.miss){const size=fit(stats.miss,265,X(250),700);put(stats.miss,48,142,size,"#ff3358","left",700,"#ff1744",45);x.font=font(size,700);put("x",48+x.measureText(stats.miss).width/1.29+6,162,size*.65,"#ff3358","left",700,"#ff1744",35);}
+  if(isFc||showFc){put("FC",60,150,280,"#ffb547","left",700,true);}
+  else if(visible.miss&&stats.miss){const size=fit(stats.miss,292,X(270),700);put(stats.miss,56,150,size,"#ff3358","left",700,true);x.font=font(size,700);put("x",56+x.measureText(stats.miss).width/1.29+4,167,size*.63,"#ff3358","left",700,true);}
   // Tab icon and star colour follow the map status.
-  const [tab,starCol,icon]=({Loved:["#c24f86","#ff7ec0","heart"],Approved:["#4f9a55","#8ee67a","check"],Qualified:["#3c9488","#62e6cf","check"],Pending:["#b07a35","#ffc35c","clock"],Graveyard:["#5c6066","#c3c7cd","cross"]} as Record<string,string[]>)[mapStatus]??["#3d86a8","#55c3f5","chevrons"];
-  if(stars){box(522,-20,118,116,[0,0,60,60],tab);
-   const cx=X(578),cy=Y(48);x.save();x.translate(cx,cy);x.strokeStyle=x.fillStyle="#ffffff";x.lineWidth=11;x.lineCap="round";x.lineJoin="round";x.beginPath();
+  const [tab,starCol,icon]=({Loved:["#c24f86","#ff7ec0","heart"],Approved:["#4f9a55","#8ee67a","check"],Qualified:["#3c9488","#62e6cf","check"],Pending:["#b07a35","#ffc35c","clock"],Graveyard:["#5c6066","#c3c7cd","cross"]} as Record<string,string[]>)[mapStatus]??["#4a8fb0","#6cbce6","chevrons"];
+  if(stars){x.save();drop(18,8);x.fillStyle=tab;x.beginPath();x.moveTo(X(522),0);x.lineTo(X(660),0);x.quadraticCurveTo(X(640),Y(4),X(637),Y(30));x.lineTo(X(635),Y(62));x.bezierCurveTo(X(632),Y(116),X(550),Y(116),X(547),Y(62));x.lineTo(X(545),Y(30));x.quadraticCurveTo(X(542),Y(4),X(522),0);x.fill();x.restore();
+   const cx=X(591),cy=Y(51),offY=({chevrons:4.5,check:2,heart:-3} as Record<string,number>)[icon]??0;x.save();x.translate(cx,cy-offY);drop(8,5);x.strokeStyle=x.fillStyle="#ffffff";x.lineWidth=11;x.lineCap="round";x.lineJoin="round";x.beginPath();
    if(icon==="heart"){x.moveTo(0,32);x.bezierCurveTo(-55,-4,-30,-48,0,-18);x.bezierCurveTo(30,-48,55,-4,0,32);x.fill();}
    else{if(icon==="chevrons")for(const dy of [-20,8]){x.moveTo(-23,dy+21);x.lineTo(0,dy);x.lineTo(23,dy+21);}
     else if(icon==="check"){x.moveTo(-26,2);x.lineTo(-7,22);x.lineTo(28,-18);}
@@ -604,43 +641,44 @@ console.log("[DroidCard] Hinai details:", details);
     else{x.moveTo(0,-30);x.lineTo(0,30);x.moveTo(-20,-10);x.lineTo(20,-10);}
     x.stroke();}
    x.restore();
-   put(stars,672,60,fit(stars,126,X(330),700),starCol,"left",700,starCol,22);}
-  if(visible.pp&&stats.pp){const t=`${round(stats.pp)}PP`;put(t,1420,90,fit(t,118,X(390),700),"#ffffff","right",700,"rgba(255,255,255,.55)",22);}
-  if(fcPp&&!isFc&&!showFc){const t=`${round(fcPp)}PP`;put(t,1420,184,fit(t,85,X(330),700),"#ffc04d","right",700,"rgba(255,170,40,.55)",18);}
+   put(stars,662,71,fit(stars,132,X(300),700),starCol,"left",700,true);}
+  if(visible.pp&&stats.pp){const t=`${round(stats.pp)}pp`;put(t,1426,128,fit(t,164,X(455),600),"#ffffff","right",600,true);}
+  if(fcPp&&!isFc&&!showFc){const t=`${round(fcPp)}pp`;put(t,1426,222,fit(t,80,X(330),600),"#ffc04d","right",600,true);}
   // Combo, difficulty and BPM pills on the divider.
   const full=stats.combo.replace(/[,x\s]/gi,"").replace(/\B(?=(\d{3})+(?!\d))/g," ");
-  const combo=!visible.combo||!stats.combo?"":isFc||showFc?`${full}x`:mapCombo?`${short(stats.combo)} / ${short(mapCombo)}`:`${full}x`;
-  if(combo){box(36,259,266,81,50,dark,line);put(combo,169,300,fit(combo,62,X(236)),"#ffffff");}
-  if(diff){const size=fit(diff,52,X(540));x.font=font(size);const w=Math.min(590,Math.max(320,x.measureText(diff).width/1.29+70));box(735-w/2,257,w,86,12,dark,line);put(diff,735,301,size);}
-  if(adjustedBpm){const t=`${adjustedBpm}bpm`;box(1168,259,268,81,50,dark,line);put(t,1302,300,fit(t,62,X(236)));}
+  const combo=!visible.combo||!stats.combo?"":isFc||showFc?`${full}x`:mapCombo?`${short(stats.combo)} / ${short(mapCombo)}x`:`${full}x`;
+  if(combo){box(50,267,322,81,50,dark,line);put(combo,211,308,fit(combo,60,X(290)),"#ffffff");}
+  if(diff){const label=`[${diff}]`,size=fit(label,56,X(540));x.font=font(size);const w=Math.min(590,Math.max(320,x.measureText(label).width/1.29+70));box(735-w/2,265,w,86,12,dark,line);put(label,735,308,size);}
+  if(adjustedBpm){const t=`${adjustedBpm}bpm`;box(1173,267,264,81,50,dark,line);put(t,1305,308,fit(t,62,X(236)));}
   put(title,735,408,fit(title,88,X(1180),700),"#ffffff","center",700);
   // Rank, accuracy and map position.
   if(displayRank){const base=baseRank==="SS"?"X":baseRank,shown=base.charAt(0),silver=(shown==="X"||shown==="S")&&(hasHd||activeMods.includes("FL")||/H$/.test(rank.trim().toUpperCase()));
    const col=silver?"#c7d0e0":({X:"#f5d547",S:"#f5c94a",A:"#5fe35f",B:"#4fa8ff",C:"#cf6bff",D:"#ff4d5e"} as Record<string,string>)[shown]??"#ffffff";
-   put(shown,182,552,315,col,"center",400,col,40);}
+   put(shown,182,552,315,col,"center",400,true);}
   if(visible.accuracy&&stats.accuracy)put(stats.accuracy,604,518,fit(stats.accuracy,80,X(250),400),"#ffffff","right",400);
-  if(mapRank){const n=mapRank.replace(/^#/,""),col=n==="1"?"#ffd45c":n==="2"?"#a9d4ee":n==="3"?"#e89a5b":"#3fdc9a";put(`#${n}`,604,617,72,col,"right",400,col,14);}
+  if(mapRank){const n=mapRank.replace(/^#/,""),col=n==="1"?"#ffd45c":n==="2"?"#a9d4ee":n==="3"?"#e89a5b":"#3fdc9a";put(`#${n}`,604,617,72,col,"right",400,true);}
   // Avatar with the flag overlapping its lower edge.
   const ax=X(642),ay=Y(471),aw=X(186),ah=Y(186);
+  x.save();drop(20,10);x.fillStyle="#20242f";x.beginPath();x.roundRect(ax,ay,aw,ah,24);x.fill();x.restore();
   x.save();x.beginPath();x.roundRect(ax,ay,aw,ah,24);x.clip();
   if(pfp){const z=Math.max(aw/pfp.width,ah/pfp.height);x.drawImage(pfp,ax+(aw-pfp.width*z)/2,ay+(ah-pfp.height*z)/2,pfp.width*z,pfp.height*z);}
   else{x.fillStyle="#20242f";x.fillRect(ax,ay,aw,ah);put(player[0]||"?",735,564,120);}
   x.restore();
-  if(flag){x.save();x.beginPath();x.roundRect(X(696),Y(627),X(78),Y(52),10);x.clip();x.drawImage(flag,X(696),Y(627),X(78),Y(52));x.restore();}
+  if(flag){const fw=X(96),fh=fw/1.5,fx=X(735)-fw/2,fy=Y(655)-fh/2;x.save();drop(14,7);x.fillStyle="#ffffff";x.beginPath();x.roundRect(fx,fy,fw,fh,10);x.fill();x.restore();x.save();x.beginPath();x.roundRect(fx,fy,fw,fh,10);x.clip();x.drawImage(flag,fx,fy,fw,fh);x.restore();}
   // Name box and mod badges.
-  box(864,471,584,95,18,`hsl(${hue},50%,13%)`);box(864,471,9,95,[18,0,0,18],line);put(player,894,519,fit(player,84,X(530)),"#ffffff","left");
+  x.save();drop(16,8);box(864,471,584,95,18,`hsl(${hue},50%,13%)`);x.restore();box(864,471,9,95,[18,0,0,18],line);put(player,894,519,fit(player,84,X(530)),"#ffffff","left");
   const mods=!modsKnown?[]:[...activeMods.filter(m=>m!=="CS"),...(hasCs?[`${csSpeed.toFixed(2)}x`]:[])];
   const shown=mods.length?mods:modsDisplay==="No Mod"?["NM"]:[];
   const bw=Math.min(98,590/(shown.length||1));
   shown.forEach((m,i)=>{const left=864+i*bw,speed=/^\d+\.\d+x$/.test(m),img=icons[speed?"blank":m];
-   if(img){const z=Math.min(X(bw-4)/img.width,Y(74)/img.height);x.drawImage(img,X(left+bw/2)-img.width*z/2,Y(619)-img.height*z/2,img.width*z,img.height*z);if(speed)put(m,left+bw/2,620,fit(m,32,X(bw-28),700),"#545454","center",700,"transparent");return;}
+   if(img){const z=Math.min(X(bw-4)/img.width,Y(74)/img.height);x.save();drop(10,6);x.drawImage(img,X(left+bw/2)-img.width*z/2,Y(619)-img.height*z/2,img.width*z,img.height*z);x.restore();if(speed)put(m,left+bw/2,620,fit(m,32,X(bw-28),700),"#545454","center",700);return;}
    const col=["DT","NC"].includes(m)?"#7b74e8":["EZ","NF","HT","RE"].includes(m)?"#8fd46a":["HD","HR","FL","SD","PF"].includes(m)?"#e8d36a":"#8fb4c8",ink=["DT","NC"].includes(m)?"#ffffff":"#14181f";
-   box(left,585,bw,67,[i?0:14,i===shown.length-1?14:0,i===shown.length-1?14:0,i?0:14],col);
+   x.save();drop(10,6);box(left,585,bw,67,[i?0:14,i===shown.length-1?14:0,i===shown.length-1?14:0,i?0:14],col);x.restore();
    if(!modPaths[m]){put(m,left+bw/2,620,fit(m,46,X(bw-10),700),ink,"center",700);return;}
    const z=Math.min(3,X(bw-12)/24);x.save();x.translate(X(left+bw/2)-12*z,Y(618.5)-12*z);x.scale(z,z);x.strokeStyle=ink;x.lineWidth=2.4;x.lineCap="round";x.lineJoin="round";x.stroke(new Path2D(modPaths[m]));x.restore();});
   // Bottom caption; words between *asterisks* take the accent colour.
   if(caption.trim()){const parts=caption.split("*").map((t,i)=>({t,on:i%2===1}));const full=parts.map(p=>p.t).join("");const size=fit(full,82,1300,600);x.font=font(size);let at=735-x.measureText(full).width/2/1.29;
-   for(const p of parts){if(!p.t)continue;x.font=font(size);const w=x.measureText(p.t).width/1.29;put(p.t,at,728,size,p.on?accentHue:"#ffffff","left");at+=w;}}
+   for(const p of parts){if(!p.t)continue;x.font=font(size);const w=x.measureText(p.t).width/1.29;put(p.t,at,728,size,p.on?accentHue:"#ffffff","left",600,p.on);at+=w;}}
   // Your own logo where the reference shows a platform icon.
   if(logo){const z=Math.min(X(118)/logo.width,Y(104)/logo.height);x.drawImage(logo,X(28),Y(786)-logo.height*z,logo.width*z,logo.height*z);}
  }
@@ -661,7 +699,7 @@ console.log("[DroidCard] Hinai details:", details);
   const fh=92,fz=flag?Math.min(fh/flag.height,190/flag.width):0,fw=flag?flag.width*fz:0,flagH=flag?flag.height*fz:0;
   const nameW=width(player,name),band=nameW+430+(flag?fw+10:0);
   x.fillStyle="#ffffff";x.beginPath();x.roundRect(0,288,band,126,[0,63,63,0]);x.fill();
-  if(flag){const fx=350+nameW+44,fy=351-flagH/2;x.save();x.globalAlpha=.85;x.beginPath();x.roundRect(fx,fy,fw,flagH,8);x.clip();x.drawImage(flag,fx,fy,fw,flagH);x.restore();
+  if(flag){const fx=350+nameW+44,fy=351-flagH/2;x.save();x.beginPath();x.roundRect(fx,fy,fw,flagH,8);x.clip();x.drawImage(flag,fx,fy,fw,flagH);x.restore();
    x.beginPath();x.roundRect(fx,fy,fw,flagH,8);x.lineWidth=2;x.strokeStyle="rgba(12,14,18,.18)";x.stroke();}
   x.save();x.beginPath();x.arc(202,352,104,0,Math.PI*2);x.clip();
   if(pfp){const z=Math.max(208/pfp.width,208/pfp.height);x.drawImage(pfp,202-pfp.width*z/2,352-pfp.height*z/2,pfp.width*z,pfp.height*z);}
@@ -973,7 +1011,7 @@ console.log("[DroidCard] Hinai details:", details);
      </div>
      </>}
     </div>
-    <div className="field-group"><h3>{language==="es"?"Información del beatmap":"Beatmap information"}</h3><label>{language==="es"?"Estado del mapa":"Map status"}<select className="country-select" value={mapStatus} onChange={e=>setMapStatus(e.target.value)}><option value="">{language==="es"?"Seleccionar estado":"Select status"}</option>{statusOptions.map(st=><option key={st} value={st}>{st}</option>)}</select></label><div className="two-fields">{[[language==="es"?"Duración":"Length",length,setLength],["BPM",bpm,setBpm],[language==="es"?"Objetos":"Objects",objects,setObjects],["Estrellas",stars,setStars]].map(([l,v,s]:any)=><label key={l}>{l}<input value={v} onChange={e=>s(e.target.value)}/></label>)}</div><label>{language==="es"?"Fecha":"Date"}<input value={date} onChange={e=>setDate(e.target.value)}/></label></div>
+    <div className="field-group"><h3>{language==="es"?"Información del beatmap":"Beatmap information"}</h3><label>{language==="es"?"Tipo de estrellas":"Star rating type"}<select className="country-select" value={starMode} onChange={e=>setStarMode(e.target.value as "droid"|"std")}><option value="droid">osu!droid</option><option value="std">osu! PC (std)</option></select></label>{(["cs","ar","od","hp"] as const).map(key=><label key={key}>{key.toUpperCase()} {language==="es"?"base":"(base)"}{moddedDifficulty[key]&&<b> → {moddedDifficulty[key]} {language==="es"?"con mods":"with mods"}</b>}<input inputMode="decimal" value={difficulty[key]} onChange={e=>setDifficulty(prev=>({...prev,[key]:e.target.value}))}/></label>)}<label>{language==="es"?"Estado del mapa":"Map status"}<select className="country-select" value={mapStatus} onChange={e=>setMapStatus(e.target.value)}><option value="">{language==="es"?"Seleccionar estado":"Select status"}</option>{statusOptions.map(st=><option key={st} value={st}>{st}</option>)}</select></label><div className="two-fields">{[[language==="es"?"Duración":"Length",length,setLength],["BPM",bpm,setBpm],[language==="es"?"Objetos":"Objects",objects,setObjects],["Estrellas",stars,setStars]].map(([l,v,s]:any)=><label key={l}>{l}<input value={v} onChange={e=>s(e.target.value)}/></label>)}</div><label>{language==="es"?"Fecha":"Date"}<input value={date} onChange={e=>setDate(e.target.value)}/></label></div>
     <div className="field-group"><h3>{language==="es"?"Fondo del beatmap":"Beatmap background"}</h3>
       <label className="upload-bg"><span>{language==="es"?"Seleccionar imagen de fondo":"Select background image"}</span><input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f){const reader=new FileReader();reader.onload=()=>{setBgImage(String(reader.result||""));setBgName(f.name)};reader.readAsDataURL(f)}}}/></label>
       {bgName&&<div className="bg-selected"><span>{bgName}</span><button type="button" onClick={()=>{setBgImage("");setBgName("")}}> {language==="es"?"Quitar imagen":"Remove image"}</button></div>}
