@@ -92,8 +92,9 @@ export default function App(){
  const [language,setLanguage]=useState<"es"|"en">("es");
  const previewCanvasRef=useRef<HTMLCanvasElement|null>(null);
  const drawVersionsRef=useRef(new WeakMap<HTMLCanvasElement,number>());
- const [cardStyle,setCardStyle]=useState<"classic"|"thumbnail"|"banner"|"cpol"|"fusion">("classic");
+ const [cardStyle,setCardStyle]=useState<"classic"|"thumbnail"|"banner"|"cpol"|"clean">("classic");
  const [showFc,setShowFc]=useState(false);
+ const [cleanLayout,setCleanLayout]=useState<"center"|"side">("center");
  const [mapCombo,setMapCombo]=useState(""),[fcPp,setFcPp]=useState(""),[mapRank,setMapRank]=useState(""),[sliderBreaks,setSliderBreaks]=useState("");
  const [caption,setCaption]=useState("");
  const [modIcons,setModIcons]=useState<Record<string,string>>({});
@@ -552,8 +553,8 @@ console.log("[DroidCard] Hinai details:", details);
   const context=canvas.getContext("2d");if(!context)return;
   const x:CanvasRenderingContext2D=context;
   const loadImg=(src:string)=>new Promise<HTMLImageElement|null>(resolve=>{if(!src)return resolve(null);const img=new Image();if(src.startsWith("http://")||src.startsWith("https://"))img.crossOrigin="anonymous";img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=src;});
-  const flagSrc=(cardStyle==="thumbnail"||cardStyle==="cpol"||cardStyle==="fusion"||(cardStyle==="banner"&&showBannerFlag))&&countryCodes.includes(country)?`https://flagcdn.com/w1280/${country.toLowerCase()}.png`:"";
-  Promise.all([loadImg(bgImage),loadImg(pfpImage),loadImg(flagSrc),loadImg(cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="fusion"?logoImage:""),cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="fusion"?loadBannerFont():null,Promise.all(Object.entries(cardStyle==="cpol"||cardStyle==="fusion"?{...cpolIcons,...modIcons}:{}).map(async([k,v])=>[k,await loadImg(v)] as const))]).then(([bgImg,pfpImg,flagImg,logoImg,,icons])=>{
+  const flagSrc=(cardStyle==="thumbnail"||cardStyle==="cpol"||(cardStyle==="banner"&&showBannerFlag))&&countryCodes.includes(country)?`https://flagcdn.com/w1280/${country.toLowerCase()}.png`:"";
+  Promise.all([loadImg(bgImage),loadImg(pfpImage),loadImg(flagSrc),loadImg(cardStyle==="banner"||cardStyle==="cpol"?logoImage:""),cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="clean"?loadBannerFont():null,Promise.all(Object.entries(cardStyle==="cpol"||cardStyle==="clean"?{...cpolIcons,...modIcons}:{}).map(async([k,v])=>[k,await loadImg(v)] as const))]).then(([bgImg,pfpImg,flagImg,logoImg,,icons])=>{
   if(drawVersionsRef.current.get(canvas)!==version)return;
   const g=x.createLinearGradient(0,0,1920,1080);g.addColorStop(0,"#273247");g.addColorStop(.55,"#765044");g.addColorStop(1,"#17202d");x.fillStyle=g;x.fillRect(0,0,1920,1080);
   if(bgImg){const scale=Math.max(1920/bgImg.width,1080/bgImg.height),w=bgImg.width*scale,h=bgImg.height*scale,dx=(1920-w)/2,dy=(1080-h)/2;
@@ -566,7 +567,7 @@ console.log("[DroidCard] Hinai details:", details);
   let title=map.replace(/\.osu$/i,"");
   if(diff&&title.endsWith(`[${diff}]`))title=title.slice(0,-(diff.length+2)).trim();
   if(cardStyle==="cpol"){drawCpol(x,pfpImg,flagImg,logoImg,title,bgImg,Object.fromEntries(icons as (readonly [string,HTMLImageElement|null])[]));save();return;}
-  if(cardStyle==="fusion"){drawFusion(x,pfpImg,flagImg,logoImg,title,bgImg,Object.fromEntries(icons as (readonly [string,HTMLImageElement|null])[]));save();return;}
+  if(cardStyle==="clean"){drawClean(x,pfpImg,title,Object.fromEntries(icons as (readonly [string,HTMLImageElement|null])[]));save();return;}
   if(cardStyle==="banner"){drawBanner(x,pfpImg,flagImg,logoImg,title);save();return;}
   if(cardStyle==="thumbnail"){drawThumbnail(x,pfpImg,flagImg,title);save();return;}
   const box=(a:number,b:number,w:number,h:number,r:number,col:string,stroke?:string)=>{x.beginPath();x.roundRect(a,b,w,h,r);x.fillStyle=col;x.fill();if(stroke){x.strokeStyle=stroke;x.lineWidth=2;x.stroke();}};
@@ -803,79 +804,111 @@ console.log("[DroidCard] Hinai details:", details);
    if(hx||hy)hue=Math.round((Math.atan2(hy,hx)*180/Math.PI+360)%360);colour=Math.min(1,sum/(48*48)/.18);}}
   return {hue,colour};
  }
- // "Fusion": the banner layout (clear top strip, white line, player band, giant rank) with cpol's data,
- // mod badges and colours taken from the map background. The bottom-right corner stays free for the
- // video duration when the card is used as a YouTube thumbnail.
- function drawFusion(x:CanvasRenderingContext2D,pfp:HTMLImageElement|null,flag:HTMLImageElement|null,logo:HTMLImageElement|null,title:string,bg:HTMLImageElement|null,icons:Record<string,HTMLImageElement|null>){
-  const font=(size:number)=>`700 ${size}px Quicksand, "Trebuchet MS", sans-serif`;
-  const width=(s:string,size:number)=>{x.font=font(size);return x.measureText(s).width;};
-  const fit=(s:string,size:number,max:number)=>{const w=width(s,size);return w>max?Math.floor(size*max/w):size;};
-  const put=(s:string,a:number,b:number,size:number,col="#ffffff",align:CanvasTextAlign="left",glow="",blur=0)=>{x.save();x.font=font(size);x.textAlign=align;x.textBaseline="middle";x.fillStyle=col;x.shadowColor="rgba(0,0,0,.65)";x.shadowBlur=col==="#0c0e12"?0:8;x.shadowOffsetY=col==="#0c0e12"?0:5;x.fillText(s,a,b);if(glow){x.shadowColor=glow;x.shadowBlur=blur;x.shadowOffsetY=0;x.fillText(s,a,b);}x.restore();};
-  const pill=(a:number,b:number,w:number,h:number,col:string,border="#ffffff",radius:number|number[]=h/2)=>{x.beginPath();x.roundRect(a,b,w,h,radius);x.fillStyle=col;x.fill();x.lineWidth=6;x.strokeStyle=border;x.stroke();};
-  const {hue,colour}=backgroundTone(bg);
-  const tint=(v:number)=>Math.round(v*colour);
-  const dark=`hsl(${hue},${tint(60)}%,9%)`,line=`hsl(${hue},${tint(70)}%,${colour<.35?70:62}%)`;
-  // Tinted panel under the clear strip, with the banner's white line.
-  const LINE=330;
-  x.fillStyle=`hsla(${hue},${tint(55)}%,8%,.86)`;x.fillRect(0,LINE,1920,1080-LINE);x.fillStyle="#ffffff";x.fillRect(0,LINE-4,1920,8);
-  // Star rating tab hanging from the top edge, coloured and marked by the map status.
-  const [tab,mark]=({Loved:["#c24f86","♥"],Approved:["#3f8a46","✔"],Qualified:["#2f8679","✔"],Pending:["#a56f2c","…"],Graveyard:["#50545a","✝"]} as Record<string,string[]>)[mapStatus]??["#2f7598","▲"];
-  if(stars){const s=`★ ${stars}`,w=Math.max(330,width(s,92)+90);pill(960-w/2,-12,w,212,tab,"#ffffff",[0,0,70,70]);put(mark,960,45,56,"#ffffff","center");put(s,960,135,fit(s,92,w-60),"#ffffff","center");}
-  // Misses, slider breaks or FC at the top left; DPP at the top right.
+ // "Clean": flat translucent panels over the dimmed map art, in a centred or a side layout.
+ // Coordinates are final 1920x1080 pixels.
+ function drawClean(x:CanvasRenderingContext2D,pfp:HTMLImageElement|null,title:string,icons:Record<string,HTMLImageElement|null>){
+  const side=cleanLayout==="side";
+  const hi=accent.toLowerCase()==="#f0b45b"?"#a263f7":accent;
+  const font=(size:number,weight=700)=>`${weight} ${size}px Nunito, "Trebuchet MS", sans-serif`;
+  const width=(s:string,size:number,weight=700)=>{x.font=font(size,weight);return x.measureText(s).width;};
+  const fit=(s:string,size:number,max:number,weight=700)=>{const w=width(s,size,weight);return w>max?Math.floor(size*max/w):size;};
+  const put=(s:string,a:number,b:number,size:number,col="#ffffff",align:CanvasTextAlign="left",weight=700,base:CanvasTextBaseline="middle")=>{x.save();x.font=font(size,weight);x.textAlign=align;x.textBaseline=base;x.fillStyle=col;x.shadowColor="rgba(0,0,0,.45)";x.shadowBlur=12;x.shadowOffsetY=4;x.fillText(s,a,b);x.restore();};
+  const panel=(a:number,b:number,w:number,h:number,r:number,fill="rgba(14,10,28,.5)",stroke="rgba(255,255,255,.16)",line=2)=>{x.beginPath();x.roundRect(a,b,w,h,r);x.fillStyle=fill;x.fill();x.strokeStyle=stroke;x.lineWidth=line;x.stroke();};
+  // Dim the art: towards the edges when centred, towards the text on the left in the side layout.
+  const shadeArt=side?x.createLinearGradient(0,0,1920,0):x.createRadialGradient(960,500,200,960,540,1150);
+  shadeArt.addColorStop(0,side?"rgba(12,7,24,.92)":"rgba(12,7,24,.55)");shadeArt.addColorStop(side?.55:.6,side?"rgba(18,10,34,.78)":"rgba(16,9,30,.75)");shadeArt.addColorStop(1,side?"rgba(18,10,34,.45)":"rgba(6,4,12,.94)");
+  x.fillStyle=shadeArt;x.fillRect(0,0,1920,1080);
+  x.fillStyle=hi;
+  if(side)x.fillRect(0,0,14,1080);else{x.beginPath();x.roundRect(760,-14,400,26,12);x.fill();}
+  // Map status and stars.
+  const starText=`★ ${stars}`,starW=stars?width(starText,side?48:44)+64:0;
+  if(stars){const a=(side?1840:1856)-starW,b=side?64:56,h=side?84:76;panel(a,b,starW,h,h/2,"rgba(14,10,28,.5)",hi);put(starText,a+starW/2,b+h/2+2,side?48:44,"#ffd76a","center");}
+  if(mapStatus){const t=mapStatus.toUpperCase(),size=side?34:32,w=width(t,size)+60,a=side?(stars?1840-starW-18:1840)-w:64,b=side?64:56,h=side?84:76;panel(a,b,w,h,h/2);put(t,a+w/2,b+h/2+2,size,"#ffffff","center");}
+  // Player: avatar, name, ranks and total pp.
+  const av=side?132:116,nameSize=fit(player,side?64:52,side?620:520);
+  const info=[global,national&&`${country} ${national}`.trim(),playerPp&&`${Math.round(Number(playerPp.replace(/,|pp/gi,"")))||playerPp}pp`].filter(Boolean).join("   ·   ");
+  const infoSize=side?30:27,block=av+23+Math.max(width(player,nameSize),width(info,infoSize,600));
+  const ax=side?80:960-block/2,ay=side?55:46,tx=ax+av+(side?33:23);
+  x.save();x.beginPath();x.roundRect(ax,ay,av,av,30);x.clip();
+  if(pfp){const z=Math.max(av/pfp.width,av/pfp.height);x.drawImage(pfp,ax+(av-pfp.width*z)/2,ay+(av-pfp.height*z)/2,pfp.width*z,pfp.height*z);}
+  else{x.fillStyle="#3b2d6b";x.fillRect(ax,ay,av,av);put(player[0]||"?",ax+av/2,ay+av/2+4,av*.55,"#ffffff","center");}
+  x.restore();x.beginPath();x.roundRect(ax,ay,av,av,30);x.lineWidth=5;x.strokeStyle=hi;x.stroke();
+  put(player,tx,side?105:88,nameSize);put(info,tx,side?163:139,infoSize,"#cfcbe0","left",600);
+  // Song title, artist, mapper and difficulty.
+  const mid=side?82:960,align:CanvasTextAlign=side?"left":"center";
+  put(title,mid,side?284:241,fit(title,side?96:92,side?1200:1500),"#ffffff",align);
+  const by=[artist,mapper&&`${language==="es"?"mapa de":"mapped by"} ${mapper}`].filter(Boolean).join("  ·  ");
+  put(by,mid,side?354:311,fit(by,side?34:32,side?1150:1300,600),"#cfcbe0",align,600);
+  if(diff){const t=diff.toUpperCase(),size=fit(t,side?36:34,800),w=width(t,size)+58,a=side?80:960-w/2,b=side?390:342;panel(a,b,w,64,32,"rgba(74,40,130,.6)",hi);put(t,a+w/2,b+34,size,"#ffffff","center");}
+  // Rank letter and DPP (the score takes its place when DPP is hidden).
+  const ppNum=visible.pp&&stats.pp?Number(stats.pp.replace(/,/g,"")):NaN,hasPp=Number.isFinite(ppNum);
+  const main=hasPp?String(Math.round(ppNum)):visible.score&&stats.score?formatStat("score",stats.score):"";
+  const mainSize=fit(main,Math.round(250*(hasPp?statScale.pp:statScale.score)/100),side?760:700);
+  const mainW=width(main,mainSize),unitW=hasPp?width("pp",112)+18:0;
+  const letter=displayRank.charAt(0),silver=(letter==="S"||letter==="X")&&(displayRank.endsWith("H")||activeMods.includes("FL"));
+  const col=silver?"#c7d0e0":rankColors[letter]??"#ffffff";
+  const rankSize=side?530:270,rankW=letter?width(letter,rankSize,800):0;
+  let from=side?82:960-((letter?rankW+130:0)+mainW+unitW)/2;
+  const glowLetter=(a:number,b:number)=>{x.save();x.font=font(rankSize);x.textAlign="center";x.textBaseline="alphabetic";x.fillStyle=x.shadowColor=col;x.shadowBlur=55;x.fillText(letter,a,b);x.shadowBlur=20;x.fillText(letter,a,b);x.restore();};
+  if(letter&&side)glowLetter(1585,665);
+  else if(letter){glowLetter(from+rankW/2,644);x.fillStyle="rgba(255,255,255,.22)";x.fillRect(from+rankW+64,460,3,170);from+=rankW+130;}
+  const baseline=side?668:642;
+  put(main,from,baseline,mainSize,"#ffffff","left",700,"alphabetic");
+  if(hasPp)put("pp",from+mainW+18,baseline,112,hi,"left",700,"alphabetic");
+  // Map position, mod badges and DPP if FC.
   const sb=Math.max(0,Math.floor(Number(sliderBreaks)||0));
-  const isFc=showFc||(Number(stats.miss)===0&&stats.miss!==""&&!sb);
-  const missed=visible.miss&&Number(stats.miss)>0;
-  const count=(n:string,unit:string,a:number,size:number,col:string)=>{put(n,a,170,size,col,"left",col,30);const w=width(n,size);put(unit,a+w+6,170+size*.16,size*.5,col,"left",col,18);return a+w+6+width(unit,size*.5)+46;};
-  if(isFc)put("FC",64,170,210,"#ffc04d","left","#ffb020",34);
-  else{let at=64;if(missed)at=count(stats.miss,"x",at,sb?160:230,"#ff3d61");if(sb)count(String(sb),"xSB",at,missed?160:200,"#dbe1ee");}
-  const whole=(v:string)=>{const n=Number(v.replace(/,/g,""));return Number.isFinite(n)?String(Math.round(n)):v;};
-  if(visible.pp&&stats.pp){const t=`${whole(stats.pp)}pp`,showIf=!!fcPp&&!isFc;put(t,1856,showIf?116:170,fit(t,Math.round(180*statScale.pp/100),620),"#ffffff","right","rgba(255,255,255,.6)",26);
-   if(showIf){const s=`${whole(fcPp)}pp FC`;put(s,1856,234,fit(s,68,520),"#ffc04d","right");}}
-  // Combo, difficulty and BPM pills sitting on the line.
-  const full=stats.combo.replace(/[,x\s]/gi,"");
-  const combo=!visible.combo||!full?"":mapCombo&&!isFc?`${full} / ${mapCombo}x`:`${full}x`;
-  if(combo){pill(48,LINE-48,420,96,dark);put(combo,258,LINE+3,fit(combo,58,370),"#ffffff","center");}
-  if(diff){const size=fit(diff,60,640),w=Math.max(420,width(diff,size)+100);pill(960-w/2,LINE-52,w,104,dark,line);put(diff,960,LINE+3,size,"#ffffff","center");}
-  if(adjustedBpm){const t=`${adjustedBpm} bpm`;pill(1452,LINE-48,420,96,dark);put(t,1662,LINE+3,fit(t,58,370),"#ffffff","center");}
-  // White player band from the left edge, avatar on top of it, flag after the name.
-  const name=fit(player,92,640),nameW=width(player,name);
-  const fz=flag?Math.min(72/flag.height,120/flag.width):0,fw=flag?flag.width*fz:0,fh=flag?flag.height*fz:0;
-  x.fillStyle="#ffffff";x.beginPath();x.roundRect(0,436,322+nameW+(flag?fw+36:0)+56,124,[0,62,62,0]);x.fill();
-  put(player,310,502,name,"#0c0e12");
-  if(flag){const fx=310+nameW+36;x.save();x.beginPath();x.roundRect(fx,498-fh/2,fw,fh,8);x.clip();x.drawImage(flag,fx,498-fh/2,fw,fh);x.restore();x.beginPath();x.roundRect(fx,498-fh/2,fw,fh,8);x.lineWidth=2;x.strokeStyle="rgba(12,14,18,.2)";x.stroke();}
-  x.save();x.beginPath();x.arc(166,498,108,0,Math.PI*2);x.clip();
-  if(pfp){const z=Math.max(216/pfp.width,216/pfp.height);x.drawImage(pfp,166-pfp.width*z/2,498-pfp.height*z/2,pfp.width*z,pfp.height*z);}
-  else{x.fillStyle="#20242f";x.fillRect(58,390,216,216);put(player[0]||"?",166,502,104,"#ffffff","center");}
-  x.restore();x.beginPath();x.arc(166,498,111,0,Math.PI*2);x.lineWidth=10;x.strokeStyle="#ffffff";x.stroke();
-  // Title on one line, or on two when one line would make it small.
-  let lines=[title],size=fit(title,118,1360);
-  const words=title.split(" ");
-  if(size<92&&words.length>1){
-   let best=Infinity;
-   for(let i=1;i<words.length;i++){const pair=[words.slice(0,i).join(" "),words.slice(i).join(" ")],w=Math.max(...pair.map(p=>width(p,100)));if(w<best){best=w;lines=pair;}}
-   size=Math.min(88,Math.floor(136000/best));
-  }
-  lines.forEach((l,i)=>put(l,60,lines.length>1?662+i*90:694,size));
-  // Mod badges (built-in or uploaded icons) followed by the accuracy pill.
+  const isFc=showFc||(stats.miss!==""&&Number(stats.miss)===0&&!sb);
+  const fcText=isFc?"FC":fcPp?`${Math.round(Number(fcPp))}pp ${language==="es"?"si FC":"if FC"}`:"";
   const mods=!modsKnown?[]:[...activeMods.filter(m=>m!=="CS"),...(hasCs?[`${csSpeed.toFixed(2)}x`]:[])];
   const shown=mods.length?mods:modsDisplay==="No Mod"?["NM"]:[];
-  const accW=visible.accuracy&&stats.accuracy?Math.max(330,width(stats.accuracy,76)+70):0;
-  const step=Math.min(150,(1330-accW)/(shown.length||1));
-  shown.forEach((m,i)=>{const cx=60+i*step+step/2,speed=/^\d+\.\d+x$/.test(m),img=icons[speed?"blank":m];
-   if(img){const z=Math.min((step-8)/img.width,112/img.height);x.drawImage(img,cx-img.width*z/2,852-img.height*z/2,img.width*z,img.height*z);if(speed)put(m,cx,854,fit(m,36,step-34),"#0c0e12","center");return;}
-   pill(cx-(step-14)/2,802,step-14,100,"#0a0b0d","#ffffff",24);put(m,cx,855,fit(m,54,step-30),"#ffffff","center");});
-  if(accW){const ax=60+(shown.length?shown.length*step+18:0);pill(ax,800,accW,104,"#ffffff");put(stats.accuracy,ax+accW/2,855,76,"#0c0e12","center");}
-  // Giant rank letter on the right, map position under it.
-  if(displayRank){const letter=displayRank[0],silver=letter!==displayRank&&displayRank.endsWith("H")||((letter==="S"||letter==="X")&&activeMods.includes("FL"));
-   const col=silver?"#c7d0e0":rankColors[letter]??"#ffffff";
-   x.save();x.font=font(540);x.textAlign="center";x.textBaseline="alphabetic";const m=x.measureText(letter),a=1660+(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,b=660+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2;
-   x.fillStyle=x.shadowColor=col;x.shadowBlur=70;x.fillText(letter,a,b);x.fillText(letter,a,b);x.shadowBlur=0;x.lineWidth=5;x.strokeStyle="#ffffff";x.strokeText(letter,a,b);x.restore();}
-  if(mapRank){const n=mapRank.replace(/^#/,""),col=n==="1"?"#ffd45c":n==="2"?"#a9d4ee":n==="3"?"#e89a5b":"#3fdc9a";put(`#${n}`,1660,912,90,col,"center",col,20);}
-  // Bottom row: your logo, then the caption with *highlighted* words.
-  let from=60;
-  if(logo){const z=Math.min(190/logo.width,110/logo.height);x.drawImage(logo,from,1056-logo.height*z,logo.width*z,logo.height*z);from+=logo.width*z+34;}
-  if(caption.trim()){const parts=caption.split("*").map((t,i)=>({t,on:i%2===1}));const size=fit(parts.map(p=>p.t).join(""),78,1420-from);let at=from;
-   for(const p of parts){if(!p.t)continue;put(p.t,at,995,size,p.on?line:"#ffffff","left",p.on?line:"",18);at+=width(p.t,size);}}
+  const iw=side?101:82,ih=side?72:58,gap=side?12:20;
+  const chip=(m:string,a:number,b:number)=>{const speed=/^\d+\.\d+x$/.test(m),img=icons[speed?"blank":m];
+   if(img){const z=Math.min(iw/img.width,ih/img.height);x.drawImage(img,a+(iw-img.width*z)/2,b-img.height*z/2,img.width*z,img.height*z);if(speed)put(m,a+iw/2,b+2,fit(m,28,iw-24),"#222222","center");return;}
+   panel(a,b-ih/2,iw,ih,18,"#ff6666","#ff6666");put(m,a+iw/2,b+2,fit(m,34,iw-12),"#2b1a22","center");};
+  const rankText=mapRank?`#${mapRank.replace(/^#/,"")}`:"";
+  const rankPill=(cx:number,cy:number,size:number,h:number)=>{const w=Math.max(h*1.45,width(rankText,size)+52);panel(cx-w/2,cy-h/2,w,h,h/2,"rgba(14,10,28,.6)","#c7d0e0");put(rankText,cx,cy+2,size,"#ffffff","center");};
+  if(side){
+   const step=Math.min(iw+gap,620/(shown.length||1));
+   shown.forEach((m,i)=>chip(m,1255-(shown.length-i)*step+gap,640));
+   if(rankText)rankPill(1580,742,52,84);
+   if(fcText)put(fcText,82,710,34,"#ffc04d");
+  }else{
+   const pw=rankText?Math.max(90,width(rankText,34)+52):0,fw=fcText?width(fcText,32):0;
+   const parts=[pw,...shown.map(()=>iw),fw].filter(Boolean);
+   let at=960-(parts.reduce((n,w)=>n+w,0)+gap*Math.max(0,parts.length-1))/2;
+   if(rankText){rankPill(at+pw/2,702,34,60);at+=pw+gap;}
+   for(const m of shown){chip(m,at,702);at+=iw+gap;}
+   if(fcText)put(fcText,at,704,32,"#ffc04d");
+  }
+  // Stats strip.
+  const es=language==="es";
+  const cells:{k:string;v:string;c:string}[]=[];
+  if(visible.accuracy&&stats.accuracy)cells.push({k:es?"PRECISIÓN":"ACCURACY",v:stats.accuracy,c:"#ffffff"});
+  const combo=stats.combo.replace(/[,x\s]/gi,"");
+  if(visible.combo&&combo)cells.push({k:"COMBO",v:mapCombo&&!isFc?`${combo}/${mapCombo}x`:`${combo}x`,c:"#ffffff"});
+  if(visible.miss&&stats.miss)cells.push({k:"MISS",v:stats.miss,c:Number(stats.miss)>0?"#ff5d75":"#ffffff"});
+  if(sliderBreaks.trim())cells.push({k:"SB",v:String(sb),c:"#c7d0e0"});
+  if(adjustedBpm)cells.push({k:"BPM",v:adjustedBpm,c:"#ffffff"});
+  if(cells.length){const a=side?80:240,w=side?1180:1440,b=side?750:756,cw=w/cells.length;panel(a,b,w,124,26);
+   cells.forEach((cell,i)=>{const cx=a+cw*(i+.5);put(cell.k,cx,b+32,22,hi,"center");put(cell.v,cx,b+84,fit(cell.v,56,cw-30),cell.c,"center");if(i){x.fillStyle="rgba(255,255,255,.16)";x.fillRect(a+cw*i,b+24,2,76);}});}
+  // Notes box: words between *asterisks* take the accent colour; long text wraps onto two lines.
+  if(caption.trim()){
+   const b=side?902:912,h=side?138:120,max=side?1660:1360;
+   panel(80+(side?0:160),b,side?1760:1440,h,26);
+   x.fillStyle=hi;
+   if(side){x.fillRect(104,b+24,8,90);put(es?"NOTAS":"NOTES",137,b+36,22,hi);}
+   else{x.beginPath();x.roundRect(900,b-4,120,8,4);x.fill();}
+   const words=caption.split("*").flatMap((part,i)=>part.split(/(\s+)/).filter(Boolean).map(t=>({t,on:i%2===1})));
+   let size=side?36:38;
+   const wrap=(limit:number)=>{const lines:typeof words[]=[[]];let used=0;for(const word of words){const w=width(word.t,size,600);if(used+w>limit&&used&&word.t.trim()){lines.push([]);used=0;}lines[lines.length-1].push(word);used+=w;}return lines;};
+   let lines=wrap(max);
+   while(lines.length>2&&size>18){size-=2;lines=wrap(max);}
+   // Two lines of similar length look better than one full line and a single word.
+   if(lines.length===2)for(let limit=max-20;limit>max/2&&wrap(limit).length===2;limit-=20)lines=wrap(limit);
+   const cy=b+(side?86:60);
+   lines.slice(0,2).forEach((line,i)=>{const total=line.reduce((n,p)=>n+width(p.t,size,600),0),ly=cy+(lines.length>1?(i-.5)*(size+6)+(side?4:0):0);let at=side?137:960-total/2;
+    for(const p of line){put(p.t,at,ly,size,p.on?hi:"#ffffff","left",600);at+=width(p.t,size,600);}});
+  }
  }
  // Layout adapted from ishnad/automatic-osu-thumbnail-maker (1920x1080).
  function drawThumbnail(x:CanvasRenderingContext2D,pfp:HTMLImageElement|null,flag:HTMLImageElement|null,title:string){
@@ -933,14 +966,15 @@ console.log("[DroidCard] Hinai details:", details);
   <section className="intro"><div className="eyebrow"><Sparkles size={14}/> {language==="es"?"TARJETAS DE PUNTUACIÓN, REIMAGINADAS":"SCORE CARDS, REIMAGINED"}</div><h1>{language==="es"?"Tu resultado.":"Your score."} <span>{language==="es"?"Tu historia.":"Your story."}</span></h1><p>{language==="es"?"Una tarjeta inspirada en las pantallas de resultados de osu!droid: jugador, score y datos del beatmap en una sola composición.":"A card inspired by osu!droid result screens: player, score, and beatmap details in one composition."}</p></section>
   <div className="workspace">
    <section className="preview-panel"><div className="section-heading"><Eye size={18}/><h2>{language==="es"?"Vista previa":"Preview"}</h2><span className="live-tag">LIVE</span></div>
-    <div className="mode-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(92px,1fr))"}} role="group" aria-label={language==="es"?"Estilo de tarjeta":"Card style"}>{(["classic","thumbnail","banner","cpol","fusion"] as const).map(st=><button type="button" key={st} aria-pressed={cardStyle===st} className={cardStyle===st?"mode active":"mode"} onClick={()=>setCardStyle(st)}>{st==="classic"?(language==="es"?"Clásico":"Classic"):st==="thumbnail"?(language==="es"?"Miniatura":"Thumbnail"):st==="banner"?"Banner":st==="fusion"?(language==="es"?"Fusión":"Fusion"):"cpol"}</button>)}</div>
+    <div className="mode-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(92px,1fr))"}} role="group" aria-label={language==="es"?"Estilo de tarjeta":"Card style"}>{(["classic","thumbnail","banner","cpol","clean"] as const).map(st=><button type="button" key={st} aria-pressed={cardStyle===st} className={cardStyle===st?"mode active":"mode"} onClick={()=>setCardStyle(st)}>{st==="classic"?(language==="es"?"Clásico":"Classic"):st==="thumbnail"?(language==="es"?"Miniatura":"Thumbnail"):st==="banner"?"Banner":st==="clean"?(language==="es"?"Limpio":"Clean"):"cpol"}</button>)}</div>
+    {cardStyle==="clean"&&<div className="mode-grid" style={{gridTemplateColumns:"1fr 1fr"}} role="group" aria-label={language==="es"?"Disposición":"Layout"}>{(["center","side"] as const).map(l=><button type="button" key={l} aria-pressed={cleanLayout===l} className={cleanLayout===l?"mode active":"mode"} onClick={()=>setCleanLayout(l)}>{l==="center"?(language==="es"?"Centrado":"Centred"):(language==="es"?"Lateral":"Side")}</button>)}</div>}
     {cardStyle!=="classic"&&<label className="check-label"><input type="checkbox" checked={showFc} onChange={e=>setShowFc(e.target.checked)}/>{language==="es"?"Mostrar FC":"Show FC"}</label>}
     {cardStyle==="thumbnail"&&<label className="check-label"><input type="checkbox" checked={showFlag} onChange={e=>setShowFlag(e.target.checked)}/>{language==="es"?"Mostrar bandera completa":"Show full flag"}</label>}
-    {(cardStyle==="cpol"||cardStyle==="fusion")&&([["Combo máximo del mapa","Map max combo",mapCombo,setMapCombo],["PP si fuera FC","PP if FC",fcPp,setFcPp],["Slider breaks (SB)","Slider breaks (SB)",sliderBreaks,setSliderBreaks],["Puesto en el mapa (#)","Map rank (#)",mapRank,setMapRank]] as const).map(([es,en,val,set])=><label className="check-label" key={en}>{language==="es"?es:en}<input type="text" inputMode="numeric" value={val} onChange={e=>set(e.target.value)}/></label>)}
-    {(cardStyle==="cpol"||cardStyle==="fusion")&&<label className="check-label">{language==="es"?"Frase inferior (*palabra* = color)":"Bottom caption (*word* = colour)"}<input type="text" value={caption} placeholder="New *Top* Play | 1st *FC*" onChange={e=>setCaption(e.target.value)}/></label>}
-    {(cardStyle==="cpol"||cardStyle==="fusion")&&<label className="check-label">{language==="es"?"Tus iconos de mods (hd.png, selection-mod-hidden.png…)":"Your mod icons (hd.png, selection-mod-hidden.png…)"}<input type="file" multiple accept="image/*" onChange={e=>{for(const f of Array.from(e.target.files??[])){const name=f.name.toLowerCase().replace(/\.[a-z]+$/,"").replace(/@2x$/,"").replace(/^selection-mod-/,"");const key=modFileNames[name]??name.toUpperCase();const r=new FileReader();r.onload=()=>setModIcons(prev=>({...prev,[key]:String(r.result)}));r.readAsDataURL(f);}}}/></label>}
+    {(cardStyle==="cpol"||cardStyle==="clean")&&([["Combo máximo del mapa","Map max combo",mapCombo,setMapCombo],["PP si fuera FC","PP if FC",fcPp,setFcPp],["Slider breaks (SB)","Slider breaks (SB)",sliderBreaks,setSliderBreaks],["Puesto en el mapa (#)","Map rank (#)",mapRank,setMapRank]] as const).map(([es,en,val,set])=><label className="check-label" key={en}>{language==="es"?es:en}<input type="text" inputMode="numeric" value={val} onChange={e=>set(e.target.value)}/></label>)}
+    {(cardStyle==="cpol"||cardStyle==="clean")&&<label className="check-label">{cardStyle==="clean"?(language==="es"?"Notas (*palabra* = color)":"Notes (*word* = colour)"):language==="es"?"Frase inferior (*palabra* = color)":"Bottom caption (*word* = colour)"}<input type="text" value={caption} placeholder="New *Top* Play | 1st *FC*" onChange={e=>setCaption(e.target.value)}/></label>}
+    {(cardStyle==="cpol"||cardStyle==="clean")&&<label className="check-label">{language==="es"?"Tus iconos de mods (hd.png, selection-mod-hidden.png…)":"Your mod icons (hd.png, selection-mod-hidden.png…)"}<input type="file" multiple accept="image/*" onChange={e=>{for(const f of Array.from(e.target.files??[])){const name=f.name.toLowerCase().replace(/\.[a-z]+$/,"").replace(/@2x$/,"").replace(/^selection-mod-/,"");const key=modFileNames[name]??name.toUpperCase();const r=new FileReader();r.onload=()=>setModIcons(prev=>({...prev,[key]:String(r.result)}));r.readAsDataURL(f);}}}/></label>}
     {cardStyle==="banner"&&<label className="check-label"><input type="checkbox" checked={showBannerFlag} onChange={e=>setShowBannerFlag(e.target.checked)}/>{language==="es"?"Bandera del país detrás del jugador":"Country flag behind the player"}</label>}
-    {(cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="fusion")&&<label className="check-label">{cardStyle==="banner"?(language==="es"?"Logo (esquina superior derecha)":"Logo (top-right corner)"):(language==="es"?"Logo (esquina inferior)":"Logo (bottom corner)")}<input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>setLogoImage(String(r.result));r.readAsDataURL(f);}}/></label>}
+    {(cardStyle==="banner"||cardStyle==="cpol")&&<label className="check-label">{cardStyle==="banner"?(language==="es"?"Logo (esquina superior derecha)":"Logo (top-right corner)"):(language==="es"?"Logo (esquina inferior)":"Logo (bottom corner)")}<input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>setLogoImage(String(r.result));r.readAsDataURL(f);}}/></label>}
     {cardStyle==="thumbnail"&&<>
      <label className="range-label">{language==="es"?"Tamaño del contenido":"Content size"} <b>{contentScale}%</b><input type="range" min="50" max="120" step="1" value={contentScale} onChange={e=>setContentScale(+e.target.value)}/></label>
      <label className="range-label">{language==="es"?"Tamaño de la abertura":"Opening size"} <b>{frameScale}%</b><input type="range" min="70" max="130" step="1" value={frameScale} onChange={e=>setFrameScale(+e.target.value)}/></label>
