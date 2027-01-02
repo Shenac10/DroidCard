@@ -41,6 +41,7 @@ Customization
 - Customize the accent color.
 - Show or hide individual statistics and adjust their sizes.
 - Apply custom CS speed, with adjusted BPM and duration display.
+- Choose between five card styles, including Ticket (a collectible ticket with a tear-off player stub).
 - Preview the card while editing.
 - Export the finished card as a 1920 × 1080 PNG.
 
@@ -91,6 +92,7 @@ Personalización
 - Personalizar el color de acento.
 - Mostrar u ocultar estadísticas individuales y modificar sus tamaños.
 - Aplicar velocidad CS personalizada, con ajustes en el BPM y la duración.
+- Elegir entre cinco estilos de tarjeta, entre ellos Ticket (una entrada coleccionable con talón del jugador).
 - Visualizar una vista previa de la tarjeta mientras se edita.
 - Exportar la tarjeta terminada como PNG de 1920 × 1080.
 
