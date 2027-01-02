@@ -485,3 +485,7 @@ button {
 .api-search-row input:focus {
   border-color: #f0b45b;
 }
+
+/* Score list tabs */
+.api-tabs { display: flex; gap: 7px; margin: 8px 0; }
+.api-tabs .mode { flex: 1; }

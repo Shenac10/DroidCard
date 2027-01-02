@@ -8,6 +8,7 @@ import {
   getModsForScore,
   playKey,
   topPlaysToScores,
+  recentPlaysToScores,
   getAvatarUrl,
   type OsuDroidProfile,
   type OsuDroidScore,
@@ -288,17 +289,32 @@ const mapMetrics=[
  const [mapQuery,setMapQuery]=useState("");
  const [selectedMapHash,setSelectedMapHash]=useState("");
 
- const [scoreTab,setScoreTab]=useState<"recent"|"top">("recent");
+ const [scoreTab,setScoreTab]=useState<"recent"|"history"|"top">("recent");
+ const [scoreSort,setScoreSort]=useState<"date"|"pp">("date");
+ const [historyShown,setHistoryShown]=useState(50);
+ const [recentShown,setRecentShown]=useState(50);
  const showTop=scoreTab==="top"&&!selectedMapHash;
  const topScores=apiProfile?topPlaysToScores(apiProfile):[];
- // History plus the top DPP plays it does not include.
- const knownPlays=new Set(apiScores.map(playKey));
- const allScores=[...apiScores,...topScores.filter(score=>!knownPlays.has(playKey(score)))];
+ const recentScores=apiProfile?recentPlaysToScores(apiProfile):[];
+ // Recent plays (repeats included), then whatever history and top DPP add to them.
+ const playId=(score:OsuDroidScore)=>`${score.hash}:${score.score}`;
+ const knownPlays=new Set(recentScores.map(playId));
+ const allScores=[...recentScores];
+ for(const score of [...apiScores,...topScores]){
+  if(knownPlays.has(playId(score)))continue;
+  knownPlays.add(playId(score));
+  allScores.push(score);
+ }
+ const mapCounts=new Map<string,number>();
+ for(const score of allScores)mapCounts.set(score.hash,(mapCounts.get(score.hash)??0)+1);
+ const recentCounts=new Map<string,number>();
+ for(const score of recentScores)recentCounts.set(score.hash,(recentCounts.get(score.hash)??0)+1);
+ const recentMapCount=recentCounts.size;
 
  const playedMaps=Array.from(
   new Map(allScores.map(score=>[
    score.hash,
-   {hash:score.hash,name:score.filename,count:allScores.filter(item=>item.hash===score.hash).length}
+   {hash:score.hash,name:score.filename,count:mapCounts.get(score.hash)??0}
   ])).values()
  );
 
@@ -308,7 +324,8 @@ const mapMetrics=[
 
  const selectedMapScores=selectedMapHash
   ?allScores.filter(score=>score.hash===selectedMapHash).sort((a,b)=>b.pp-a.pp)
-  :showTop?topScores:apiScores;
+  :showTop?topScores
+  :[...(scoreTab==="history"?apiScores:recentScores)].sort((a,b)=>scoreSort==="pp"?b.pp-a.pp:b.date-a.date);
 
 
  const searchOsuDroid=async()=>{
@@ -321,6 +338,8 @@ const mapMetrics=[
   setPfpName("");
   setApiScores([]);
   setScoreTab("recent");
+  setHistoryShown(50);
+  setRecentShown(50);
   setSelectedMapHash("");
   setMapQuery("");
   setApiPage(0);
@@ -365,6 +384,12 @@ const mapMetrics=[
   }finally{
    setApiLoading(false);
   }
+ };
+
+ // History is revealed 50 at a time, fetching the next server page only when needed.
+ const showMoreHistory=async()=>{
+  if(historyShown>=apiScores.length)await loadMoreOsuDroid();
+  setHistoryShown(count=>count+50);
  };
 
  const searchAllMapHistory=async()=>{
@@ -918,28 +943,43 @@ console.log("[DroidCard] Hinai details:", details);
          <small>{item.count} {language==="es"?"puntuaciones":"scores"}</small>
         </button>)}
        </div>}
-      {!selectedMapHash&&topScores.length>0&&<button
-       type="button"
-       className="api-load-more"
-       onClick={()=>setScoreTab(showTop?"recent":"top")}
-      >{showTop?(language==="es"?"Ver puntuaciones recientes":"Show recent scores"):(language==="es"?"Ver Top DPP":"Show top DPP plays")}</button>}
+      {!selectedMapHash&&<div className="api-tabs">
+       {([["recent",language==="es"?"Recientes":"Recent"],["history",language==="es"?"Historial":"History"],["top","Top DPP"]] as const).map(([tab,label])=><button
+        type="button"
+        key={tab}
+        className={scoreTab===tab?"mode active":"mode"}
+        onClick={()=>setScoreTab(tab)}
+       >{label}</button>)}
+      </div>}
+      {!selectedMapHash&&!showTop&&<div className="api-tabs">
+       {([["date",language==="es"?"Por fecha":"By date"],["pp",language==="es"?"Por DPP":"By DPP"]] as const).map(([sort,label])=><button
+        type="button"
+        key={sort}
+        className={scoreSort===sort?"mode active":"mode"}
+        onClick={()=>setScoreSort(sort)}
+       >{label}</button>)}
+      </div>}
       <div className="api-score-heading">
-       <strong>{selectedMapHash?(language==="es"?"Puntuaciones del mapa":"Map scores"):showTop?"Top DPP":(language==="es"?"Puntuaciones recientes":"Recent scores")}</strong>
-       <span>{selectedMapScores.length} {language==="es"?"cargadas":"loaded"}</span>
+       <strong>{selectedMapHash?(language==="es"?"Puntuaciones del mapa":"Map scores"):showTop?"Top DPP":scoreTab==="history"?(language==="es"?"Historial":"History"):(language==="es"?"Plays recientes":"Recent plays")}</strong>
+       <span>{!selectedMapHash&&scoreTab==="recent"
+        ?`${recentScores.length} plays · ${recentMapCount} ${language==="es"?"mapas":"maps"}`
+        :scoreTab==="history"&&!selectedMapHash
+         ?`${Math.min(historyShown,apiScores.length)} / ${apiScores.length} ${language==="es"?"cargadas":"loaded"}`
+         :`${selectedMapScores.length} ${language==="es"?"cargadas":"loaded"}`}</span>
       </div>
       {selectedMapHash&&<button
        type="button"
        className="api-load-more"
        onClick={()=>setSelectedMapHash("")}
       >{language==="es"?"Ver todas las puntuaciones":"View all scores"}</button>}
-      {selectedMapScores.map(score=><button
+      {(selectedMapHash||showTop?selectedMapScores:selectedMapScores.slice(0,scoreTab==="history"?historyShown:recentShown)).map(score=><button
        type="button"
        className="api-score-card"
        key={playKey(score)}
        onClick={()=>void importOsuDroidScore(score)}
       >
        <span className="api-card-top">
-        <span className="api-card-map">{score.filename}</span>
+        <span className="api-card-map">{score.filename}{(recentCounts.get(score.hash)??0)>1&&<b> ×{recentCounts.get(score.hash)}</b>}</span>
         <span className="api-card-rank">{score.mark}</span>
        </span>
        <span className="api-card-pp">{score.pp == null ? "—" : `${formatNumber(score.pp,2)} PP`}</span>
@@ -953,13 +993,18 @@ console.log("[DroidCard] Hinai details:", details);
         <span>Mods: {score.mods==null?language==="es"?"Se intentarán recuperar al importar":"Will be retrieved on import":"Available"}</span>
        </span>
       </button>)}
-      {apiScores.length===0&&!apiLoading&&<p>{language==="es"?"No se encontraron puntuaciones.":"No scores found."}</p>}
-      {apiHasMore&&!showTop&&<button
+      {selectedMapScores.length===0&&!apiLoading&&<p>{language==="es"?"No se encontraron puntuaciones.":"No scores found."}</p>}
+      {scoreTab==="recent"&&!selectedMapHash&&recentShown<recentScores.length&&<button
        type="button"
        className="api-load-more"
-       onClick={()=>void loadMoreOsuDroid()}
+       onClick={()=>setRecentShown(count=>count+50)}
+      >{language==="es"?"Ver 50 más":"Show 50 more"}</button>}
+      {scoreTab==="history"&&!selectedMapHash&&(historyShown<apiScores.length||apiHasMore)&&<button
+       type="button"
+       className="api-load-more"
+       onClick={()=>void showMoreHistory()}
        disabled={apiLoading}
-      >{apiLoading?(language==="es"?"Cargando...":"Loading..."):(language==="es"?"Cargar 100 más":"Load 100 more")}</button>}
+      >{apiLoading?(language==="es"?"Cargando...":"Loading..."):(language==="es"?"Ver 50 más":"Show 50 more")}</button>}
       </>}
      </div>}
     </div>

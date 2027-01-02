@@ -1,3 +1,5 @@
+import { rememberPlays } from "../playStore";
+
 const API_BASE = "https://new.osudroid.moe/api2/frontend";
 
 export function getAvatarUrl(userId: number, size: 128 | 256 | 0 = 128): string {
@@ -24,6 +26,8 @@ export interface OsuDroidProfile {
   Contributor?: number;
   BannerHash?: string;
   Top50Plays?: unknown[];
+  /** Last 50 plays, repeats of the same map included. */
+  Last50Scores?: unknown[];
 }
 
 export interface OsuDroidScore {
@@ -51,6 +55,8 @@ export interface OsuDroidScore {
   hash: string;
   pp: number;
   ppMultiplier: number;
+  /** Set on recent plays, so that identical repeats stay separate rows. */
+  recentKey?: string;
 }
 
 // ─── Top DPP ───────────────────────────────────────────
@@ -59,8 +65,8 @@ export interface OsuDroidScore {
  * The best-score and best-DPP plays of a map can share the same ScoreId, so the id alone does not
  * identify a play. The score value tells them apart.
  */
-export function playKey(play: Pick<OsuDroidScore, "id" | "score">): string {
-  return `${play.id}:${play.score}`;
+export function playKey(play: Pick<OsuDroidScore, "id" | "score" | "recentKey">): string {
+  return play.recentKey ?? `${play.id}:${play.score}`;
 }
 
 function readNumber(value: unknown): number | null {
@@ -82,7 +88,21 @@ function readMods(raw: unknown): OsuDroidMod[] {
  * score-search may only list the highest score play of a map, so both sources are needed.
  */
 export function topPlaysToScores(profile: OsuDroidProfile): OsuDroidScore[] {
-  const plays = (profile.Top50Plays ?? []) as Record<string, unknown>[];
+  return profilePlays(profile, profile.Top50Plays)
+    .filter(score => score.id > 0 && score.hash !== "")
+    .sort((a, b) => b.pp - a.pp);
+}
+
+/** Every recent play, newest first. Repeats of a map are kept. */
+export function recentPlaysToScores(profile: OsuDroidProfile): OsuDroidScore[] {
+  return profilePlays(profile, profile.Last50Scores)
+    .filter(score => score.hash !== "")
+    .map((score, index) => ({ ...score, recentKey: `r${index}:${score.id}:${score.score}` }))
+    .sort((a, b) => b.date - a.date);
+}
+
+function profilePlays(profile: OsuDroidProfile, list: unknown[] | undefined): OsuDroidScore[] {
+  const plays = (list ?? []) as Record<string, unknown>[];
   return plays
     .map((play): OsuDroidScore => {
       const accuracy = readNumber(play.MapAccuracy) ?? 0;
@@ -95,7 +115,7 @@ export function topPlaysToScores(profile: OsuDroidProfile): OsuDroidScore[] {
         combo: readNumber(play.MapCombo) ?? 0,
         mark: String(play.MapRank ?? "").toUpperCase(),
         mode: 0,
-        mods: readMods(play.Mods),
+        mods: play.Mods == null ? null : readMods(play.Mods),
         accuracy: accuracy > 1 ? accuracy / 100 : accuracy,
         perfect: readNumber(play.MapPerfect),
         geki: readNumber(play.MapGeki),
@@ -112,9 +132,7 @@ export function topPlaysToScores(profile: OsuDroidProfile): OsuDroidScore[] {
         pp: readNumber(play.MapPP) ?? 0,
         ppMultiplier: 1,
       };
-    })
-    .filter(score => score.id > 0 && score.hash !== "")
-    .sort((a, b) => b.pp - a.pp);
+    });
 }
 
 export type ScoreOrder = "sid" | "date" | "score" | "pp";
@@ -162,9 +180,10 @@ export async function getProfileByUid(
     throw new Error("El UID debe ser un número entero positivo.");
   }
 
-  return request<OsuDroidProfile>(
+  const profile = await request<OsuDroidProfile>(
     `${API_BASE}/profile-uid/${uid}`
   );
+  return { ...profile, Last50Scores: rememberPlays(uid, profile.Last50Scores ?? []) };
 }
 
 export async function getProfileByUsername(
