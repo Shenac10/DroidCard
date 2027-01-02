@@ -92,7 +92,7 @@ export default function App(){
  const [language,setLanguage]=useState<"es"|"en">("es");
  const previewCanvasRef=useRef<HTMLCanvasElement|null>(null);
  const drawVersionsRef=useRef(new WeakMap<HTMLCanvasElement,number>());
- const [cardStyle,setCardStyle]=useState<"classic"|"thumbnail"|"banner"|"cpol"|"ticket">("classic");
+ const [cardStyle,setCardStyle]=useState<"classic"|"thumbnail"|"banner"|"cpol"|"fusion">("classic");
  const [showFc,setShowFc]=useState(false);
  const [mapCombo,setMapCombo]=useState(""),[fcPp,setFcPp]=useState(""),[mapRank,setMapRank]=useState(""),[sliderBreaks,setSliderBreaks]=useState("");
  const [caption,setCaption]=useState("");
@@ -552,8 +552,8 @@ console.log("[DroidCard] Hinai details:", details);
   const context=canvas.getContext("2d");if(!context)return;
   const x:CanvasRenderingContext2D=context;
   const loadImg=(src:string)=>new Promise<HTMLImageElement|null>(resolve=>{if(!src)return resolve(null);const img=new Image();if(src.startsWith("http://")||src.startsWith("https://"))img.crossOrigin="anonymous";img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=src;});
-  const flagSrc=(cardStyle==="thumbnail"||cardStyle==="cpol"||cardStyle==="ticket"||(cardStyle==="banner"&&showBannerFlag))&&countryCodes.includes(country)?`https://flagcdn.com/w1280/${country.toLowerCase()}.png`:"";
-  Promise.all([loadImg(bgImage),loadImg(pfpImage),loadImg(flagSrc),loadImg(cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="ticket"?logoImage:""),cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="ticket"?loadBannerFont():null,Promise.all(Object.entries(cardStyle==="cpol"?{...cpolIcons,...modIcons}:{}).map(async([k,v])=>[k,await loadImg(v)] as const))]).then(([bgImg,pfpImg,flagImg,logoImg,,icons])=>{
+  const flagSrc=(cardStyle==="thumbnail"||cardStyle==="cpol"||cardStyle==="fusion"||(cardStyle==="banner"&&showBannerFlag))&&countryCodes.includes(country)?`https://flagcdn.com/w1280/${country.toLowerCase()}.png`:"";
+  Promise.all([loadImg(bgImage),loadImg(pfpImage),loadImg(flagSrc),loadImg(cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="fusion"?logoImage:""),cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="fusion"?loadBannerFont():null,Promise.all(Object.entries(cardStyle==="cpol"||cardStyle==="fusion"?{...cpolIcons,...modIcons}:{}).map(async([k,v])=>[k,await loadImg(v)] as const))]).then(([bgImg,pfpImg,flagImg,logoImg,,icons])=>{
   if(drawVersionsRef.current.get(canvas)!==version)return;
   const g=x.createLinearGradient(0,0,1920,1080);g.addColorStop(0,"#273247");g.addColorStop(.55,"#765044");g.addColorStop(1,"#17202d");x.fillStyle=g;x.fillRect(0,0,1920,1080);
   if(bgImg){const scale=Math.max(1920/bgImg.width,1080/bgImg.height),w=bgImg.width*scale,h=bgImg.height*scale,dx=(1920-w)/2,dy=(1080-h)/2;
@@ -566,7 +566,7 @@ console.log("[DroidCard] Hinai details:", details);
   let title=map.replace(/\.osu$/i,"");
   if(diff&&title.endsWith(`[${diff}]`))title=title.slice(0,-(diff.length+2)).trim();
   if(cardStyle==="cpol"){drawCpol(x,pfpImg,flagImg,logoImg,title,bgImg,Object.fromEntries(icons as (readonly [string,HTMLImageElement|null])[]));save();return;}
-  if(cardStyle==="ticket"){drawTicket(x,pfpImg,flagImg,logoImg,title,bgImg);save();return;}
+  if(cardStyle==="fusion"){drawFusion(x,pfpImg,flagImg,logoImg,title,bgImg,Object.fromEntries(icons as (readonly [string,HTMLImageElement|null])[]));save();return;}
   if(cardStyle==="banner"){drawBanner(x,pfpImg,flagImg,logoImg,title);save();return;}
   if(cardStyle==="thumbnail"){drawThumbnail(x,pfpImg,flagImg,title);save();return;}
   const box=(a:number,b:number,w:number,h:number,r:number,col:string,stroke?:string)=>{x.beginPath();x.roundRect(a,b,w,h,r);x.fillStyle=col;x.fill();if(stroke){x.strokeStyle=stroke;x.lineWidth=2;x.stroke();}};
@@ -684,11 +684,8 @@ console.log("[DroidCard] Hinai details:", details);
   const box=(a:number,b:number,w:number,h:number,r:number|number[],fill:string,stroke="")=>{x.beginPath();x.roundRect(X(a),Y(b),X(w),Y(h),r);x.fillStyle=fill;x.save();if(stroke)drop(16,8);x.fill();x.restore();if(stroke){x.lineWidth=6;x.strokeStyle=stroke;x.stroke();}};
   const short=(v:string)=>{const n=Number(v.replace(/[,x]/gi,""));return Number.isFinite(n)&&n>=1000?`${+(n/1000).toFixed(1)}K`:v.replace(/x$/i,"");};
   const round=(v:string)=>{const n=Number(v.replace(/,/g,""));return Number.isFinite(n)?String(Math.round(n)):v;};
-  // Panel colours follow the map background: colourful pixels weigh more, and a grey map gives grey panels.
-  let hue=199,colour=1;
-  if(bg){const c=document.createElement("canvas");c.width=c.height=48;const g=c.getContext("2d");if(g){g.drawImage(bg,0,0,48,48);const data=g.getImageData(0,0,48,48).data;let hx=0,hy=0,sum=0;
-   for(let i=0;i<data.length;i+=4){const r=data[i],gr=data[i+1],b=data[i+2],max=Math.max(r,gr,b),d=max-Math.min(r,gr,b);if(!d)continue;const h=60*(max===r?(gr-b)/d:max===gr?(b-r)/d+2:(r-gr)/d+4)*Math.PI/180,w=(d/255)**2;hx+=Math.cos(h)*w;hy+=Math.sin(h)*w;sum+=d/255;}
-   if(hx||hy)hue=Math.round((Math.atan2(hy,hx)*180/Math.PI+360)%360);colour=Math.min(1,sum/(48*48)/.18);}}
+  // Panel colours follow the map background.
+  const {hue,colour}=backgroundTone(bg);
   const tint=(v:number)=>Math.round(v*colour);
   const line=`hsl(${hue},${tint(65)}%,${colour<.35?55:36}%)`,dark=`hsl(${hue},${tint(65)}%,10%)`,accentHue=`hsl(${hue},${Math.max(45,tint(85))}%,66%)`;
   const sb=Math.max(0,Math.floor(Number(sliderBreaks)||0));
@@ -798,77 +795,87 @@ console.log("[DroidCard] Hinai details:", details);
   // Your own logo in the top-right corner, on the clear strip.
   if(logo){const z=Math.min(280/logo.width,160/logo.height);x.drawImage(logo,1880-logo.width*z,24,logo.width*z,logo.height*z);}
  }
- // "Ticket": a YouTube thumbnail shaped like an entry ticket. Few, very large items so it reads when
- // shown small; the bottom-right corner stays free for the video duration.
- function drawTicket(x:CanvasRenderingContext2D,pfp:HTMLImageElement|null,flag:HTMLImageElement|null,logo:HTMLImageElement|null,title:string,bg:HTMLImageElement|null){
-  const L=32,T=32,W=1856,H=1016,CUT=1330,ART=540;
-  const paper="#f4efe3",ink="#1c1a22",soft="#5f5a69",red="#d3254a";
-  const canvas=document.createElement("canvas");canvas.width=1920;canvas.height=1080;
-  const t=canvas.getContext("2d");if(!t)return;
-  const font=(size:number,family="Nunito")=>`700 ${size}px ${family}, "Trebuchet MS", sans-serif`;
-  const width=(s:string,size:number,family="Nunito")=>{t.font=font(size,family);return t.measureText(s).width;};
+ // Dominant hue of the map background: colourful pixels weigh more, and a grey map gives grey panels.
+ function backgroundTone(bg:HTMLImageElement|null){
+  let hue=199,colour=1;
+  if(bg){const c=document.createElement("canvas");c.width=c.height=48;const g=c.getContext("2d");if(g){g.drawImage(bg,0,0,48,48);const data=g.getImageData(0,0,48,48).data;let hx=0,hy=0,sum=0;
+   for(let i=0;i<data.length;i+=4){const r=data[i],gr=data[i+1],b=data[i+2],max=Math.max(r,gr,b),d=max-Math.min(r,gr,b);if(!d)continue;const h=60*(max===r?(gr-b)/d:max===gr?(b-r)/d+2:(r-gr)/d+4)*Math.PI/180,w=(d/255)**2;hx+=Math.cos(h)*w;hy+=Math.sin(h)*w;sum+=d/255;}
+   if(hx||hy)hue=Math.round((Math.atan2(hy,hx)*180/Math.PI+360)%360);colour=Math.min(1,sum/(48*48)/.18);}}
+  return {hue,colour};
+ }
+ // "Fusion": the banner layout (clear top strip, white line, player band, giant rank) with cpol's data,
+ // mod badges and colours taken from the map background. The bottom-right corner stays free for the
+ // video duration when the card is used as a YouTube thumbnail.
+ function drawFusion(x:CanvasRenderingContext2D,pfp:HTMLImageElement|null,flag:HTMLImageElement|null,logo:HTMLImageElement|null,title:string,bg:HTMLImageElement|null,icons:Record<string,HTMLImageElement|null>){
+  const font=(size:number)=>`700 ${size}px Quicksand, "Trebuchet MS", sans-serif`;
+  const width=(s:string,size:number)=>{x.font=font(size);return x.measureText(s).width;};
   const fit=(s:string,size:number,max:number)=>{const w=width(s,size);return w>max?Math.floor(size*max/w):size;};
-  // "heavy" thickens the letters beyond the loaded 700 weight with an outline of the same colour.
-  const put=(s:string,a:number,b:number,size:number,col=ink,align:CanvasTextAlign="left",heavy=0)=>{t.font=font(size);t.textAlign=align;t.textBaseline="alphabetic";if(heavy){t.lineJoin="round";t.lineWidth=size*heavy;t.strokeStyle=col;t.strokeText(s,a,b);}t.fillStyle=col;t.fillText(s,a,b);};
-  const box=(a:number,b:number,w:number,h:number,r:number,col:string)=>{t.beginPath();t.roundRect(a,b,w,h,r);t.fillStyle=col;t.fill();};
-  const cover=(img:HTMLImageElement,a:number,b:number,w:number,h:number)=>{const z=Math.max(w/img.width,h/img.height);t.drawImage(img,a+(w-img.width*z)/2,b+(h-img.height*z)/2,img.width*z,img.height*z);};
-  box(L,T,W,H,44,paper);
-  // Map art, darkened towards the bottom behind the title.
-  t.save();t.beginPath();t.roundRect(L,T,CUT-L,ART,[44,0,0,0]);t.clip();
-  if(bg)cover(bg,L,T,CUT-L,ART);
-  else{const g=t.createLinearGradient(L,T,CUT,T+ART);g.addColorStop(0,"#2b3350");g.addColorStop(1,accent);t.fillStyle=g;t.fillRect(L,T,CUT-L,ART);}
-  const fade=t.createLinearGradient(0,T+120,0,T+ART);fade.addColorStop(0,"rgba(12,10,18,0)");fade.addColorStop(.45,"rgba(12,10,18,.6)");fade.addColorStop(1,"rgba(12,10,18,.92)");t.fillStyle=fade;t.fillRect(L,T,CUT-L,ART);
-  t.restore();
-  t.fillStyle=accent;t.fillRect(L,T+ART,CUT-L,18);
-  const left=L+56,right=CUT-56,span=right-left;
-  if(stars){const s=`★ ${stars}`,w=width(s,88)+72;box(right-w,T+40,w,124,62,accent);put(s,right-w/2,T+133,88,ink,"center",.02);}
-  if(logo){const z=Math.min(260/logo.width,124/logo.height);t.drawImage(logo,left,T+40,logo.width*z,logo.height*z);}
+  const put=(s:string,a:number,b:number,size:number,col="#ffffff",align:CanvasTextAlign="left",glow="",blur=0)=>{x.save();x.font=font(size);x.textAlign=align;x.textBaseline="middle";x.fillStyle=col;x.shadowColor="rgba(0,0,0,.65)";x.shadowBlur=col==="#0c0e12"?0:8;x.shadowOffsetY=col==="#0c0e12"?0:5;x.fillText(s,a,b);if(glow){x.shadowColor=glow;x.shadowBlur=blur;x.shadowOffsetY=0;x.fillText(s,a,b);}x.restore();};
+  const pill=(a:number,b:number,w:number,h:number,col:string,border="#ffffff",radius:number|number[]=h/2)=>{x.beginPath();x.roundRect(a,b,w,h,radius);x.fillStyle=col;x.fill();x.lineWidth=6;x.strokeStyle=border;x.stroke();};
+  const {hue,colour}=backgroundTone(bg);
+  const tint=(v:number)=>Math.round(v*colour);
+  const dark=`hsl(${hue},${tint(60)}%,9%)`,line=`hsl(${hue},${tint(70)}%,${colour<.35?70:62}%)`;
+  // Tinted panel under the clear strip, with the banner's white line.
+  const LINE=330;
+  x.fillStyle=`hsla(${hue},${tint(55)}%,8%,.86)`;x.fillRect(0,LINE,1920,1080-LINE);x.fillStyle="#ffffff";x.fillRect(0,LINE-4,1920,8);
+  // Star rating tab hanging from the top edge, coloured and marked by the map status.
+  const [tab,mark]=({Loved:["#c24f86","♥"],Approved:["#3f8a46","✔"],Qualified:["#2f8679","✔"],Pending:["#a56f2c","…"],Graveyard:["#50545a","✝"]} as Record<string,string[]>)[mapStatus]??["#2f7598","▲"];
+  if(stars){const s=`★ ${stars}`,w=Math.max(330,width(s,92)+90);pill(960-w/2,-12,w,212,tab,"#ffffff",[0,0,70,70]);put(mark,960,45,56,"#ffffff","center");put(s,960,135,fit(s,92,w-60),"#ffffff","center");}
+  // Misses, slider breaks or FC at the top left; DPP at the top right.
+  const sb=Math.max(0,Math.floor(Number(sliderBreaks)||0));
+  const isFc=showFc||(Number(stats.miss)===0&&stats.miss!==""&&!sb);
+  const missed=visible.miss&&Number(stats.miss)>0;
+  const count=(n:string,unit:string,a:number,size:number,col:string)=>{put(n,a,170,size,col,"left",col,30);const w=width(n,size);put(unit,a+w+6,170+size*.16,size*.5,col,"left",col,18);return a+w+6+width(unit,size*.5)+46;};
+  if(isFc)put("FC",64,170,210,"#ffc04d","left","#ffb020",34);
+  else{let at=64;if(missed)at=count(stats.miss,"x",at,sb?160:230,"#ff3d61");if(sb)count(String(sb),"xSB",at,missed?160:200,"#dbe1ee");}
+  const whole=(v:string)=>{const n=Number(v.replace(/,/g,""));return Number.isFinite(n)?String(Math.round(n)):v;};
+  if(visible.pp&&stats.pp){const t=`${whole(stats.pp)}pp`,showIf=!!fcPp&&!isFc;put(t,1856,showIf?116:170,fit(t,Math.round(180*statScale.pp/100),620),"#ffffff","right","rgba(255,255,255,.6)",26);
+   if(showIf){const s=`${whole(fcPp)}pp FC`;put(s,1856,234,fit(s,68,520),"#ffc04d","right");}}
+  // Combo, difficulty and BPM pills sitting on the line.
+  const full=stats.combo.replace(/[,x\s]/gi,"");
+  const combo=!visible.combo||!full?"":mapCombo&&!isFc?`${full} / ${mapCombo}x`:`${full}x`;
+  if(combo){pill(48,LINE-48,420,96,dark);put(combo,258,LINE+3,fit(combo,58,370),"#ffffff","center");}
+  if(diff){const size=fit(diff,60,640),w=Math.max(420,width(diff,size)+100);pill(960-w/2,LINE-52,w,104,dark,line);put(diff,960,LINE+3,size,"#ffffff","center");}
+  if(adjustedBpm){const t=`${adjustedBpm} bpm`;pill(1452,LINE-48,420,96,dark);put(t,1662,LINE+3,fit(t,58,370),"#ffffff","center");}
+  // White player band from the left edge, avatar on top of it, flag after the name.
+  const name=fit(player,92,640),nameW=width(player,name);
+  const fz=flag?Math.min(72/flag.height,120/flag.width):0,fw=flag?flag.width*fz:0,fh=flag?flag.height*fz:0;
+  x.fillStyle="#ffffff";x.beginPath();x.roundRect(0,436,322+nameW+(flag?fw+36:0)+56,124,[0,62,62,0]);x.fill();
+  put(player,310,502,name,"#0c0e12");
+  if(flag){const fx=310+nameW+36;x.save();x.beginPath();x.roundRect(fx,498-fh/2,fw,fh,8);x.clip();x.drawImage(flag,fx,498-fh/2,fw,fh);x.restore();x.beginPath();x.roundRect(fx,498-fh/2,fw,fh,8);x.lineWidth=2;x.strokeStyle="rgba(12,14,18,.2)";x.stroke();}
+  x.save();x.beginPath();x.arc(166,498,108,0,Math.PI*2);x.clip();
+  if(pfp){const z=Math.max(216/pfp.width,216/pfp.height);x.drawImage(pfp,166-pfp.width*z/2,498-pfp.height*z/2,pfp.width*z,pfp.height*z);}
+  else{x.fillStyle="#20242f";x.fillRect(58,390,216,216);put(player[0]||"?",166,502,104,"#ffffff","center");}
+  x.restore();x.beginPath();x.arc(166,498,111,0,Math.PI*2);x.lineWidth=10;x.strokeStyle="#ffffff";x.stroke();
   // Title on one line, or on two when one line would make it small.
-  let lines=[title],size=fit(title,128,span);
+  let lines=[title],size=fit(title,118,1360);
   const words=title.split(" ");
-  if(size<96&&words.length>1){
+  if(size<92&&words.length>1){
    let best=Infinity;
    for(let i=1;i<words.length;i++){const pair=[words.slice(0,i).join(" "),words.slice(i).join(" ")],w=Math.max(...pair.map(p=>width(p,100)));if(w<best){best=w;lines=pair;}}
-   size=Math.min(108,Math.floor(100*span/best));
+   size=Math.min(88,Math.floor(136000/best));
   }
-  const diffSize=diff?fit(`[${diff}]`,66,span):0;
-  const base=T+ART-(diff?122:44);
-  t.save();t.shadowColor="rgba(0,0,0,.7)";t.shadowBlur=18;t.shadowOffsetY=5;
-  lines.forEach((line,i)=>put(line,left,base-(lines.length-1-i)*size*1.04,size,"#ffffff","left",.025));
-  if(diff)put(`[${diff}]`,left,T+ART-36,diffSize,accent);
-  t.restore();
-  // The headline number (DPP, or the score when DPP is hidden), accuracy, and FC or misses.
-  const pp=visible.pp&&stats.pp?Number(stats.pp.replace(/,/g,"")):NaN;
-  const main=Number.isFinite(pp)?`${Math.round(pp)}pp`:visible.score&&stats.score?formatStat("score",stats.score):"";
-  if(main)put(main,left-6,T+838,fit(main,Math.round(270*(Number.isFinite(pp)?statScale.pp:statScale.score)/100),690),ink,"left",.035);
-  const combo=stats.combo.replace(/x$/i,"");
-  if(visible.combo&&combo)put(`${combo}x combo`,left,T+962,Math.round(82*statScale.combo/100),soft);
-  if(visible.accuracy&&stats.accuracy)put(stats.accuracy,right,T+750,fit(stats.accuracy,Math.round(152*statScale.accuracy/100),450),ink,"right",.025);
-  const misses=Number(stats.miss);
-  const verdict=showFc?"FC":visible.miss&&stats.miss&&misses>0?`${misses} MISS`:"";
-  if(verdict){const s=fit(verdict,118,390),w=width(verdict,s)+76;box(right-w,T+808,w,158,28,showFc?accent:red);put(verdict,right-w/2,T+808+79+s*.35,s,showFc?ink:"#ffffff","center",.03);}
-  // Stub: avatar with flag, name, rank stamp and mods.
-  const mid=(CUT+L+W)/2,sw=L+W-CUT-70;
-  t.save();t.beginPath();t.arc(mid,T+178,136,0,Math.PI*2);t.clip();
-  if(pfp)cover(pfp,mid-136,T+42,272,272);
-  else{t.fillStyle=ink;t.fillRect(mid-136,T+42,272,272);put(player[0]||"?",mid,T+224,132,paper,"center");}
-  t.restore();t.beginPath();t.arc(mid,T+178,141,0,Math.PI*2);t.lineWidth=12;t.strokeStyle=accent;t.stroke();
-  if(flag){const fw=126,fh=Math.min(90,fw*flag.height/flag.width),fx=mid+58,fy=T+262;box(fx-6,fy-6,fw+12,fh+12,10,paper);t.drawImage(flag,fx,fy,fw,fh);}
-  put(player,mid,T+414,fit(player,92,sw),ink,"center",.025);
-  if(displayRank){const col=({X:"#c9971c",XH:"#65728c",S:"#c9971c",SH:"#65728c",A:"#1f8a4f",B:"#2665cc",C:"#7b3fc4",D:red} as Record<string,string>)[displayRank]??ink;
-   t.save();t.translate(mid,T+630);t.rotate(-.12);t.strokeStyle=col;t.lineWidth=20;t.beginPath();t.arc(0,0,176,0,Math.PI*2);t.stroke();
-   t.font=font(displayRank.length>1?188:270,"Quicksand");t.textAlign="center";t.textBaseline="alphabetic";const m=t.measureText(displayRank),a=(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,b=(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2;
-   t.lineJoin="round";t.lineWidth=9;t.strokeText(displayRank,a,b);t.fillStyle=col;t.fillText(displayRank,a,b);t.restore();}
-  const modList=!modsKnown?[]:[...activeMods.filter(m=>m!=="CS"),...(hasCs?[`${csSpeed.toFixed(2)}x`]:[])];
-  const chips=modList.length?modList:modsDisplay==="No Mod"?["NM"]:[];
-  const per=chips.length>4?Math.ceil(chips.length/2):Math.max(1,chips.length),rows=Math.ceil(chips.length/per);
-  const cw=Math.min(150,(sw-12*(per-1))/per),ch=rows>1?76:100;
-  chips.forEach((m,i)=>{const row=Math.floor(i/per),n=Math.min(per,chips.length-row*per),a=mid-(n*cw+(n-1)*12)/2+(i%per)*(cw+12),b=T+(rows>1?822:842)+row*(ch+10);box(a,b,cw,ch,18,ink);const s=fit(m,rows>1?52:64,cw-18);put(m,a+cw/2,b+ch/2+s*.35,s,paper,"center",.02);});
-  // Perforation and the two notches where the stub tears off.
-  t.globalCompositeOperation="destination-out";
-  for(const y of [T,T+H]){t.beginPath();t.arc(CUT,y,46,0,Math.PI*2);t.fill();}
-  for(let y=T+80;y<T+H-56;y+=40){t.beginPath();t.arc(CUT,y,10,0,Math.PI*2);t.fill();}
-  x.save();x.shadowColor="rgba(0,0,0,.55)";x.shadowBlur=30;x.shadowOffsetY=10;x.drawImage(canvas,0,0);x.restore();
+  lines.forEach((l,i)=>put(l,60,lines.length>1?662+i*90:694,size));
+  // Mod badges (built-in or uploaded icons) followed by the accuracy pill.
+  const mods=!modsKnown?[]:[...activeMods.filter(m=>m!=="CS"),...(hasCs?[`${csSpeed.toFixed(2)}x`]:[])];
+  const shown=mods.length?mods:modsDisplay==="No Mod"?["NM"]:[];
+  const accW=visible.accuracy&&stats.accuracy?Math.max(330,width(stats.accuracy,76)+70):0;
+  const step=Math.min(150,(1330-accW)/(shown.length||1));
+  shown.forEach((m,i)=>{const cx=60+i*step+step/2,speed=/^\d+\.\d+x$/.test(m),img=icons[speed?"blank":m];
+   if(img){const z=Math.min((step-8)/img.width,112/img.height);x.drawImage(img,cx-img.width*z/2,852-img.height*z/2,img.width*z,img.height*z);if(speed)put(m,cx,854,fit(m,36,step-34),"#0c0e12","center");return;}
+   pill(cx-(step-14)/2,802,step-14,100,"#0a0b0d","#ffffff",24);put(m,cx,855,fit(m,54,step-30),"#ffffff","center");});
+  if(accW){const ax=60+(shown.length?shown.length*step+18:0);pill(ax,800,accW,104,"#ffffff");put(stats.accuracy,ax+accW/2,855,76,"#0c0e12","center");}
+  // Giant rank letter on the right, map position under it.
+  if(displayRank){const letter=displayRank[0],silver=letter!==displayRank&&displayRank.endsWith("H")||((letter==="S"||letter==="X")&&activeMods.includes("FL"));
+   const col=silver?"#c7d0e0":rankColors[letter]??"#ffffff";
+   x.save();x.font=font(540);x.textAlign="center";x.textBaseline="alphabetic";const m=x.measureText(letter),a=1660+(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,b=660+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2;
+   x.fillStyle=x.shadowColor=col;x.shadowBlur=70;x.fillText(letter,a,b);x.fillText(letter,a,b);x.shadowBlur=0;x.lineWidth=5;x.strokeStyle="#ffffff";x.strokeText(letter,a,b);x.restore();}
+  if(mapRank){const n=mapRank.replace(/^#/,""),col=n==="1"?"#ffd45c":n==="2"?"#a9d4ee":n==="3"?"#e89a5b":"#3fdc9a";put(`#${n}`,1660,912,90,col,"center",col,20);}
+  // Bottom row: your logo, then the caption with *highlighted* words.
+  let from=60;
+  if(logo){const z=Math.min(190/logo.width,110/logo.height);x.drawImage(logo,from,1056-logo.height*z,logo.width*z,logo.height*z);from+=logo.width*z+34;}
+  if(caption.trim()){const parts=caption.split("*").map((t,i)=>({t,on:i%2===1}));const size=fit(parts.map(p=>p.t).join(""),78,1420-from);let at=from;
+   for(const p of parts){if(!p.t)continue;put(p.t,at,995,size,p.on?line:"#ffffff","left",p.on?line:"",18);at+=width(p.t,size);}}
  }
  // Layout adapted from ishnad/automatic-osu-thumbnail-maker (1920x1080).
  function drawThumbnail(x:CanvasRenderingContext2D,pfp:HTMLImageElement|null,flag:HTMLImageElement|null,title:string){
@@ -926,14 +933,14 @@ console.log("[DroidCard] Hinai details:", details);
   <section className="intro"><div className="eyebrow"><Sparkles size={14}/> {language==="es"?"TARJETAS DE PUNTUACIÓN, REIMAGINADAS":"SCORE CARDS, REIMAGINED"}</div><h1>{language==="es"?"Tu resultado.":"Your score."} <span>{language==="es"?"Tu historia.":"Your story."}</span></h1><p>{language==="es"?"Una tarjeta inspirada en las pantallas de resultados de osu!droid: jugador, score y datos del beatmap en una sola composición.":"A card inspired by osu!droid result screens: player, score, and beatmap details in one composition."}</p></section>
   <div className="workspace">
    <section className="preview-panel"><div className="section-heading"><Eye size={18}/><h2>{language==="es"?"Vista previa":"Preview"}</h2><span className="live-tag">LIVE</span></div>
-    <div className="mode-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(92px,1fr))"}} role="group" aria-label={language==="es"?"Estilo de tarjeta":"Card style"}>{(["classic","thumbnail","banner","cpol","ticket"] as const).map(st=><button type="button" key={st} aria-pressed={cardStyle===st} className={cardStyle===st?"mode active":"mode"} onClick={()=>setCardStyle(st)}>{st==="classic"?(language==="es"?"Clásico":"Classic"):st==="thumbnail"?(language==="es"?"Miniatura":"Thumbnail"):st==="banner"?"Banner":st==="ticket"?"Ticket":"cpol"}</button>)}</div>
+    <div className="mode-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(92px,1fr))"}} role="group" aria-label={language==="es"?"Estilo de tarjeta":"Card style"}>{(["classic","thumbnail","banner","cpol","fusion"] as const).map(st=><button type="button" key={st} aria-pressed={cardStyle===st} className={cardStyle===st?"mode active":"mode"} onClick={()=>setCardStyle(st)}>{st==="classic"?(language==="es"?"Clásico":"Classic"):st==="thumbnail"?(language==="es"?"Miniatura":"Thumbnail"):st==="banner"?"Banner":st==="fusion"?(language==="es"?"Fusión":"Fusion"):"cpol"}</button>)}</div>
     {cardStyle!=="classic"&&<label className="check-label"><input type="checkbox" checked={showFc} onChange={e=>setShowFc(e.target.checked)}/>{language==="es"?"Mostrar FC":"Show FC"}</label>}
     {cardStyle==="thumbnail"&&<label className="check-label"><input type="checkbox" checked={showFlag} onChange={e=>setShowFlag(e.target.checked)}/>{language==="es"?"Mostrar bandera completa":"Show full flag"}</label>}
-    {cardStyle==="cpol"&&([["Combo máximo del mapa","Map max combo",mapCombo,setMapCombo],["PP si fuera FC","PP if FC",fcPp,setFcPp],["Slider breaks (SB)","Slider breaks (SB)",sliderBreaks,setSliderBreaks],["Puesto en el mapa (#)","Map rank (#)",mapRank,setMapRank]] as const).map(([es,en,val,set])=><label className="check-label" key={en}>{language==="es"?es:en}<input type="text" inputMode="numeric" value={val} onChange={e=>set(e.target.value)}/></label>)}
-    {cardStyle==="cpol"&&<label className="check-label">{language==="es"?"Frase inferior (*palabra* = color)":"Bottom caption (*word* = colour)"}<input type="text" value={caption} placeholder="New *Top* Play | 1st *FC*" onChange={e=>setCaption(e.target.value)}/></label>}
-    {cardStyle==="cpol"&&<label className="check-label">{language==="es"?"Tus iconos de mods (hd.png, selection-mod-hidden.png…)":"Your mod icons (hd.png, selection-mod-hidden.png…)"}<input type="file" multiple accept="image/*" onChange={e=>{for(const f of Array.from(e.target.files??[])){const name=f.name.toLowerCase().replace(/\.[a-z]+$/,"").replace(/@2x$/,"").replace(/^selection-mod-/,"");const key=modFileNames[name]??name.toUpperCase();const r=new FileReader();r.onload=()=>setModIcons(prev=>({...prev,[key]:String(r.result)}));r.readAsDataURL(f);}}}/></label>}
+    {(cardStyle==="cpol"||cardStyle==="fusion")&&([["Combo máximo del mapa","Map max combo",mapCombo,setMapCombo],["PP si fuera FC","PP if FC",fcPp,setFcPp],["Slider breaks (SB)","Slider breaks (SB)",sliderBreaks,setSliderBreaks],["Puesto en el mapa (#)","Map rank (#)",mapRank,setMapRank]] as const).map(([es,en,val,set])=><label className="check-label" key={en}>{language==="es"?es:en}<input type="text" inputMode="numeric" value={val} onChange={e=>set(e.target.value)}/></label>)}
+    {(cardStyle==="cpol"||cardStyle==="fusion")&&<label className="check-label">{language==="es"?"Frase inferior (*palabra* = color)":"Bottom caption (*word* = colour)"}<input type="text" value={caption} placeholder="New *Top* Play | 1st *FC*" onChange={e=>setCaption(e.target.value)}/></label>}
+    {(cardStyle==="cpol"||cardStyle==="fusion")&&<label className="check-label">{language==="es"?"Tus iconos de mods (hd.png, selection-mod-hidden.png…)":"Your mod icons (hd.png, selection-mod-hidden.png…)"}<input type="file" multiple accept="image/*" onChange={e=>{for(const f of Array.from(e.target.files??[])){const name=f.name.toLowerCase().replace(/\.[a-z]+$/,"").replace(/@2x$/,"").replace(/^selection-mod-/,"");const key=modFileNames[name]??name.toUpperCase();const r=new FileReader();r.onload=()=>setModIcons(prev=>({...prev,[key]:String(r.result)}));r.readAsDataURL(f);}}}/></label>}
     {cardStyle==="banner"&&<label className="check-label"><input type="checkbox" checked={showBannerFlag} onChange={e=>setShowBannerFlag(e.target.checked)}/>{language==="es"?"Bandera del país detrás del jugador":"Country flag behind the player"}</label>}
-    {(cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="ticket")&&<label className="check-label">{cardStyle==="banner"?(language==="es"?"Logo (esquina superior derecha)":"Logo (top-right corner)"):cardStyle==="ticket"?(language==="es"?"Logo (esquina del talón)":"Logo (stub corner)"):(language==="es"?"Logo (esquina inferior)":"Logo (bottom corner)")}<input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>setLogoImage(String(r.result));r.readAsDataURL(f);}}/></label>}
+    {(cardStyle==="banner"||cardStyle==="cpol"||cardStyle==="fusion")&&<label className="check-label">{cardStyle==="banner"?(language==="es"?"Logo (esquina superior derecha)":"Logo (top-right corner)"):(language==="es"?"Logo (esquina inferior)":"Logo (bottom corner)")}<input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>setLogoImage(String(r.result));r.readAsDataURL(f);}}/></label>}
     {cardStyle==="thumbnail"&&<>
      <label className="range-label">{language==="es"?"Tamaño del contenido":"Content size"} <b>{contentScale}%</b><input type="range" min="50" max="120" step="1" value={contentScale} onChange={e=>setContentScale(+e.target.value)}/></label>
      <label className="range-label">{language==="es"?"Tamaño de la abertura":"Opening size"} <b>{frameScale}%</b><input type="range" min="70" max="130" step="1" value={frameScale} onChange={e=>setFrameScale(+e.target.value)}/></label>
