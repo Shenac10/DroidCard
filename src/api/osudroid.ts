@@ -37,20 +37,84 @@ export interface OsuDroidScore {
   mode: number;
   mods: unknown | null;
   accuracy: number;
-  perfect: number;
-  geki: number;
-  good: number;
-  katu: number;
-  bad: number;
-  miss: number;
-  sliderHeadHit: number;
-  sliderTickHit: number;
-  sliderRepeatHit: number;
-  sliderEndHit: number;
+  perfect: number | null;
+  geki: number | null;
+  good: number | null;
+  katu: number | null;
+  bad: number | null;
+  miss: number | null;
+  sliderHeadHit: number | null;
+  sliderTickHit: number | null;
+  sliderRepeatHit: number | null;
+  sliderEndHit: number | null;
   date: number;
   hash: string;
   pp: number;
   ppMultiplier: number;
+}
+
+// ─── Top DPP ───────────────────────────────────────────
+
+/**
+ * The best-score and best-DPP plays of a map can share the same ScoreId, so the id alone does not
+ * identify a play. The score value tells them apart.
+ */
+export function playKey(play: Pick<OsuDroidScore, "id" | "score">): string {
+  return `${play.id}:${play.score}`;
+}
+
+function readNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function readMods(raw: unknown): OsuDroidMod[] {
+  let value = raw;
+  if (typeof value === "string") {
+    try { value = JSON.parse(value); } catch { return []; }
+  }
+  return Array.isArray(value) ? (value as OsuDroidMod[]) : [];
+}
+
+/**
+ * Top DPP plays from the profile, in score-search shape (accuracy 0..1, date in seconds).
+ * score-search may only list the highest score play of a map, so both sources are needed.
+ */
+export function topPlaysToScores(profile: OsuDroidProfile): OsuDroidScore[] {
+  const plays = (profile.Top50Plays ?? []) as Record<string, unknown>[];
+  return plays
+    .map((play): OsuDroidScore => {
+      const accuracy = readNumber(play.MapAccuracy) ?? 0;
+      return {
+        id: readNumber(play.ScoreId) ?? 0,
+        uid: profile.UserId,
+        username: profile.Username,
+        filename: String(play.Filename ?? ""),
+        score: readNumber(play.MapScore) ?? 0,
+        combo: readNumber(play.MapCombo) ?? 0,
+        mark: String(play.MapRank ?? "").toUpperCase(),
+        mode: 0,
+        mods: readMods(play.Mods),
+        accuracy: accuracy > 1 ? accuracy / 100 : accuracy,
+        perfect: readNumber(play.MapPerfect),
+        geki: readNumber(play.MapGeki),
+        good: readNumber(play.MapGood),
+        katu: readNumber(play.MapKatu),
+        bad: readNumber(play.MapBad),
+        miss: readNumber(play.MapMiss),
+        sliderHeadHit: readNumber(play.SliderHeadHit),
+        sliderTickHit: readNumber(play.SliderTickHit),
+        sliderRepeatHit: readNumber(play.SliderRepeatHit),
+        sliderEndHit: readNumber(play.SliderEndHit),
+        date: Math.floor((Date.parse(String(play.PlayedDate ?? "")) || 0) / 1000),
+        hash: String(play.MapHash ?? ""),
+        pp: readNumber(play.MapPP) ?? 0,
+        ppMultiplier: 1,
+      };
+    })
+    .filter(score => score.id > 0 && score.hash !== "")
+    .sort((a, b) => b.pp - a.pp);
 }
 
 export type ScoreOrder = "sid" | "date" | "score" | "pp";

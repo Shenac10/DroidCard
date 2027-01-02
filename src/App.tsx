@@ -6,6 +6,8 @@ import {
   getProfileByUsername,
   getScores,
   getModsForScore,
+  playKey,
+  topPlaysToScores,
   getAvatarUrl,
   type OsuDroidProfile,
   type OsuDroidScore,
@@ -286,10 +288,17 @@ const mapMetrics=[
  const [mapQuery,setMapQuery]=useState("");
  const [selectedMapHash,setSelectedMapHash]=useState("");
 
+ const [scoreTab,setScoreTab]=useState<"recent"|"top">("recent");
+ const showTop=scoreTab==="top"&&!selectedMapHash;
+ const topScores=apiProfile?topPlaysToScores(apiProfile):[];
+ // History plus the top DPP plays it does not include.
+ const knownPlays=new Set(apiScores.map(playKey));
+ const allScores=[...apiScores,...topScores.filter(score=>!knownPlays.has(playKey(score)))];
+
  const playedMaps=Array.from(
-  new Map(apiScores.map(score=>[
+  new Map(allScores.map(score=>[
    score.hash,
-   {hash:score.hash,name:score.filename,count:apiScores.filter(item=>item.hash===score.hash).length}
+   {hash:score.hash,name:score.filename,count:allScores.filter(item=>item.hash===score.hash).length}
   ])).values()
  );
 
@@ -297,9 +306,9 @@ const mapMetrics=[
   item.name.toLowerCase().includes(mapQuery.trim().toLowerCase())
  ).slice(0,8);
 
- const selectedMapScores=apiScores.filter(score=>
-  !selectedMapHash||score.hash===selectedMapHash
- );
+ const selectedMapScores=selectedMapHash
+  ?allScores.filter(score=>score.hash===selectedMapHash).sort((a,b)=>b.pp-a.pp)
+  :showTop?topScores:apiScores;
 
 
  const searchOsuDroid=async()=>{
@@ -311,6 +320,7 @@ const mapMetrics=[
   setPfpImage("");
   setPfpName("");
   setApiScores([]);
+  setScoreTab("recent");
   setSelectedMapHash("");
   setMapQuery("");
   setApiPage(0);
@@ -415,9 +425,11 @@ const mapMetrics=[
    miss:String(score.miss ?? "")
   }));
 
-  // Recuperar los mods de esta puntuación exacta.
+  // Las plays de Top DPP ya traen sus mods; buscarlos por ID podría devolver los de la otra play.
   try {
-   const scoreMods = await getModsForScore(score.hash, score.id, score.uid);
+   const scoreMods = Array.isArray(score.mods)
+    ? (score.mods as Awaited<ReturnType<typeof getModsForScore>>)
+    : await getModsForScore(score.hash, score.id, score.uid);
 
    if (scoreMods !== null) {
     const acronyms = scoreMods.map(mod => mod.acronym.toUpperCase());
@@ -906,8 +918,13 @@ console.log("[DroidCard] Hinai details:", details);
          <small>{item.count} {language==="es"?"puntuaciones":"scores"}</small>
         </button>)}
        </div>}
+      {!selectedMapHash&&topScores.length>0&&<button
+       type="button"
+       className="api-load-more"
+       onClick={()=>setScoreTab(showTop?"recent":"top")}
+      >{showTop?(language==="es"?"Ver puntuaciones recientes":"Show recent scores"):(language==="es"?"Ver Top DPP":"Show top DPP plays")}</button>}
       <div className="api-score-heading">
-       <strong>{selectedMapHash?(language==="es"?"Puntuaciones del mapa":"Map scores"):(language==="es"?"Puntuaciones recientes":"Recent scores")}</strong>
+       <strong>{selectedMapHash?(language==="es"?"Puntuaciones del mapa":"Map scores"):showTop?"Top DPP":(language==="es"?"Puntuaciones recientes":"Recent scores")}</strong>
        <span>{selectedMapScores.length} {language==="es"?"cargadas":"loaded"}</span>
       </div>
       {selectedMapHash&&<button
@@ -918,7 +935,7 @@ console.log("[DroidCard] Hinai details:", details);
       {selectedMapScores.map(score=><button
        type="button"
        className="api-score-card"
-       key={score.id}
+       key={playKey(score)}
        onClick={()=>void importOsuDroidScore(score)}
       >
        <span className="api-card-top">
@@ -937,7 +954,7 @@ console.log("[DroidCard] Hinai details:", details);
        </span>
       </button>)}
       {apiScores.length===0&&!apiLoading&&<p>{language==="es"?"No se encontraron puntuaciones.":"No scores found."}</p>}
-      {apiHasMore&&<button
+      {apiHasMore&&!showTop&&<button
        type="button"
        className="api-load-more"
        onClick={()=>void loadMoreOsuDroid()}
